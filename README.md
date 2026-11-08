@@ -22,7 +22,7 @@
 | 🐳 Docker image + Caddy (automatic HTTPS) | ✅ |
 | 📝 Quiz editor: single/multiple choice, true/false, ordering, estimates, code blocks, images | ✅ |
 | 📦 JSON import/export, duplicating quizzes of colleagues | ✅ |
-| 🤖 MCP server: AI agents can draft quizzes | 🚧 |
+| 🤖 MCP server: AI agents can draft quizzes (reviewed by the teacher before playing) | ✅ |
 | 📺 Projector view with timer, reveal, scoreboard & podium | 🚧 |
 | 📱 Join via PIN/QR code without an account, automatic reconnect | 🚧 |
 | 👥 Optional team mode | 🚧 |
@@ -76,6 +76,24 @@ under **Benutzer** (users).
 **Updates:** `docker compose pull && docker compose up -d`. Database migrations run automatically on startup.
 
 **Backups:** back up the `quiz-data` volume (SQLite file + uploads).
+
+## AI agents (MCP)
+
+Quizzle includes an [MCP](https://modelcontextprotocol.io) server, so agents like Claude can create and edit
+quizzes for you. Everything an agent creates or changes is saved as a **draft** that you review in the editor.
+
+1. In Quizzle: **Einstellungen → API-Tokens → Token erstellen**
+2. Add the server to your client, e.g. Claude Code:
+
+   ```bash
+   claude mcp add --transport http quizzle https://<DOMAIN>/mcp --header "Authorization: Bearer <token>"
+   ```
+
+3. Ask for a quiz, e.g. *"Erstelle ein Quiz mit 10 Fragen zu SQL JOINs"*.
+
+Tools: `list_quizzes`, `get_quiz`, `create_quiz`, `update_quiz`, `add_questions`, `update_question`,
+`delete_question`, `reorder_questions`, `duplicate_quiz`, `upload_image`. Resource `quiz://schema` describes the
+format, prompt `create_quiz_for_topic` gives the agent guidelines for good questions.
 
 ## Development
 

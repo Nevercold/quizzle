@@ -10,10 +10,8 @@ export default defineEventHandler(async (event) => {
 
   const file = (await readMultipartFormData(event))?.find(p => p.name === 'file' && p.filename)
   if (!file) throw createError({ statusCode: 400, message: 'Keine Datei hochgeladen.' })
-  if (file.data.length > MAX_UPLOAD_BYTES) throw createError({ statusCode: 413, message: 'Das Bild ist zu groß (max. 10 MB).' })
 
-  const image = await processImage(file.data)
-  await useDb().insert(tables.images).values({ ...image, uploadedBy: me.id }).onConflictDoNothing()
+  const image = await storeImage(file.data, me.id)
 
   setResponseStatus(event, 201)
   return { id: image.id, width: image.width, height: image.height }

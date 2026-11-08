@@ -28,6 +28,20 @@ export const invites = sqliteTable('invite', {
   createdAt: createdAt(),
 })
 
+/** Personal API tokens for the MCP server. Only the SHA-256 hash is stored. */
+export const apiTokens = sqliteTable('api_token', {
+  id: id(),
+  userId: text().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text().notNull(),
+  // First characters of the token, shown in the UI to tell tokens apart
+  prefix: text().notNull(),
+  tokenHash: text().notNull().unique(),
+  lastUsedAt: integer({ mode: 'timestamp' }),
+  expiresAt: integer({ mode: 'timestamp' }).notNull(),
+  revokedAt: integer({ mode: 'timestamp' }),
+  createdAt: createdAt(),
+}, t => [index('api_token_user_idx').on(t.userId)])
+
 export const images = sqliteTable('image', {
   // Content hash of the processed image; also the file name prefix in the upload dir
   id: text().primaryKey(),

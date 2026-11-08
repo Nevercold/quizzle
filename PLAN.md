@@ -136,12 +136,24 @@ game_result    (sessionId, summary)
 - Defaults for new questions: 20 seconds, 1000 points.
 - Open for phase 4: how the estimate score falls off outside the tolerance ("linear → 0" needs an end point).
 
+## Implementation notes (phase 3)
+
+- Official `@modelcontextprotocol/sdk`, Streamable HTTP in **stateless** mode with JSON responses
+  (`server/routes/mcp.ts`): one server instance per request, bound to the token's teacher.
+- API tokens `qz_…` (SHA-256 hashed), lifetime 30/90/365 days, max. 10 active per teacher, revocable.
+  Rate limits: 300 requests/min per IP, 120/min per token.
+- **Every change via MCP sets the quiz to draft** (also adding questions to an existing quiz). Questions keep
+  their origin (`createdVia`); questions added or replaced by an agent are marked `mcp`.
+- `get_session_results` is postponed to phase 4 (there are no game sessions yet).
+- `upload_image`: URL (http/https, ports 80/443, max. 3 redirects, 10 s timeout, private/internal addresses
+  blocked at connect time) or base64.
+
 ## Phases
 
 1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
 2. ✅ **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
-3. **MCP server** – API tokens, tools, draft status
-4. **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect
+3. ✅ **MCP server** – API tokens, tools, draft status
+4. **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
 5. **UIs** – projector and phone views, reveal, scoreboard, podium
 6. **Team mode & fun stuff**
 7. **Polish** – analytics, load test (~60 bots), deployment docs

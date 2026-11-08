@@ -117,6 +117,8 @@ async function onSubmit(event: FormSubmitEvent<z.output<typeof schema>>) {
             </div>
           </UForm>
         </UPageCard>
+
+        <ApiTokens />
       </div>
     </template>
   </UDashboardPanel>

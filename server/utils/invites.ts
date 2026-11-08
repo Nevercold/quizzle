@@ -1,16 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-export function hashToken(token: string) {
-  return createHash('sha256').update(token).digest('hex')
-}
-
 /** Creates a new invite link and invalidates all older ones for this user. */
 export async function createInvite(userId: string) {
   const db = useDb()
-  const token = randomBytes(32).toString('base64url')
+  const token = randomToken()
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS)
 
   await db.delete(tables.invites).where(eq(tables.invites.userId, userId))

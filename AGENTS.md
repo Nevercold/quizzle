@@ -24,27 +24,31 @@ migrations match the schema, plus a production build.
 - **SQLite via libSQL + Drizzle ORM** (`casing: 'snake_case'`); migrations run automatically on server start
 - **nuxt-auth-utils** for teacher sessions (sealed cookie, `NUXT_APP_SECRET`)
 - **Zod 4** for all validation; schemas in `shared/utils/` (auto-imported on client and server)
-- Planned: WebSockets via Nitro (phase 4), MCP server at `/mcp` (phase 3), `sharp` for images (phase 2)
+- **MCP server** at `/mcp` (`@modelcontextprotocol/sdk`, stateless Streamable HTTP, personal API tokens)
+- `sharp` for images; planned: WebSockets via Nitro (phase 4)
 
 ## Structure
 
 ```
 app/
   pages/            index (student join), login, invite/[token], quizzes/ (list + [id] editor), admin/users, settings
-  components/       AppLogo, AnswerShape (▲ ◆ ● ■), quiz/QuestionEditor, quiz/ImageField
+  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, quiz/QuestionEditor, quiz/ImageField
   layouts/          default (lean: students/login), dashboard (teachers, UDashboardGroup)
   middleware/       auth, admin (UI convenience only!)
-  plugins/          zod-locale (German validation messages)
+  plugins/          zod-locale (German validation messages), session-expired.client (401 → login)
   utils/            client helpers (auto-imported)
 server/
   api/              REST endpoints, file routing: name.<method>.ts
   db/schema.ts      Drizzle schema (single source of truth for tables)
   db/migrations/    generated SQL migrations (never edit once committed)
   routes/images/    public image files (content-hashed, immutable cache)
+  routes/mcp.ts     MCP endpoint (token auth, rate limits)
+  mcp/              MCP server: tools/resource/prompt (server.ts), quiz://schema content (schema-guide.ts)
   utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites,
-                    quizzes (load/save, ownership), quiz-mapper (pure row ↔ schema), images (sharp)
+                    quizzes (load/save, ownership), quiz-mapper (pure row ↔ schema), images (sharp),
+                    api-tokens, safe-fetch (SSRF-safe downloads), crypto (token hashing)
   middleware/       00.db.ts waits for migrations
-  plugins/          db (migrations), zod-locale
+  plugins/          db (migrations), zod-locale, session-check (re-validates the session against the DB)
 shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (auth/users),
                     images.ts (URLs), zod-locale.ts
 public/             favicon.svg (source) + generated PNG icons (node scripts/generate-icons.mjs)
@@ -103,10 +107,18 @@ Details: skill `.claude/skills/db-migration`.
 - `UDashboardToolbar`: content goes into `#left`/`#right`; the default slot replaces both.
 - Quiz saves replace all questions; existing question/option ids are kept only if they already belonged to that
   quiz (`replaceQuestions`), and kept questions keep their `createdVia`.
+- The auto-import scanner misses an `export const` that directly follows an `export const x = […] as const`
+  line in the same file. If a shared export is "not found" after `nuxt prepare`, check the line before it.
+- `useFetch` uses its own `$fetch` reference, not `globalThis.$fetch`; the 401 handler in
+  `session-expired.client.ts` therefore only covers direct `$fetch` calls. Page loads are covered by
+  `server/plugins/session-check.ts`.
+- New Nitro plugins (`server/plugins/*`) need a dev-server restart.
+- MCP: every write tool must go through `changeOwnQuiz`/`createQuiz(…, 'mcp')` so the quiz becomes a draft.
+  Details: skill `.claude/skills/mcp-tool`.
 - Changing the logo: edit `public/favicon.svg` **and** `app/components/AppLogo.vue`, then run
   `node scripts/generate-icons.mjs`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phases 1 (foundation) and 2 (quiz editor) are done.** Next: phase 3 (MCP server).
+See "Phases" in `PLAN.md`. **Phases 1–3 (foundation, quiz editor, MCP server) are done.** Next: phase 4 (live core).
 Update `PLAN.md` when a phase is completed.

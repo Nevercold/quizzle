@@ -32,5 +32,14 @@ export const updateUserSchema = z.object({
   active: z.boolean().optional(),
 })
 
+export const createApiTokenSchema = z.object({
+  name: z.string().trim().min(1, 'Name fehlt').max(60, 'Maximal 60 Zeichen'),
+  expiresInDays: z.literal([30, 90, 365], 'Ungültige Gültigkeitsdauer'),
+})
+
+/** Selectable token lifetimes in days. */
+export const API_TOKEN_LIFETIMES = [...createApiTokenSchema.shape.expiresInDays.values]
+
 export type LoginInput = z.infer<typeof loginSchema>
+export type CreateApiTokenInput = z.infer<typeof createApiTokenSchema>
 export type CreateUserInput = z.infer<typeof createUserSchema>

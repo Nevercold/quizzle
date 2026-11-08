@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { asc, eq, inArray } from 'drizzle-orm'
+import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { stripQuestionIds } from '../../shared/utils/quiz'
 import type { CreatedVia, Question, Quiz } from '../../shared/utils/quiz'
 import type { QuizRow } from '../db/schema'
@@ -19,13 +19,41 @@ export async function requireQuizRow(id: string): Promise<QuizRow> {
 }
 
 /** Only the author may change or delete a quiz. */
+export function assertQuizOwner(quiz: QuizRow, userId: string) {
+  if (quiz.authorId !== userId) {
+    throw createError({ statusCode: 403, message: 'Nur die Autorin bzw. der Autor kann dieses Quiz bearbeiten. Du kannst es aber duplizieren.' })
+  }
+}
+
 export async function requireOwnQuiz(event: H3Event, id: string) {
   const me = await requireTeacher(event)
   const quiz = await requireQuizRow(id)
-  if (quiz.authorId !== me.id) {
-    throw createError({ statusCode: 403, message: 'Nur die Autorin bzw. der Autor kann dieses Quiz bearbeiten. Du kannst es aber duplizieren.' })
-  }
+  assertQuizOwner(quiz, me.id)
   return { me, quiz }
+}
+
+/** Quiz summaries for the overview (own quizzes or everyone's). */
+export async function listQuizzes(userId: string, scope: 'mine' | 'all') {
+  const { quizzes, questions, users } = tables
+  const rows = await useDb()
+    .select({
+      id: quizzes.id,
+      title: quizzes.title,
+      description: quizzes.description,
+      tags: quizzes.tags,
+      status: quizzes.status,
+      createdVia: quizzes.createdVia,
+      updatedAt: quizzes.updatedAt,
+      authorId: quizzes.authorId,
+      authorName: users.name,
+      questionCount: sql<number>`(select count(*) from ${questions} where ${questions.quizId} = ${quizzes.id})`,
+    })
+    .from(quizzes)
+    .innerJoin(users, eq(users.id, quizzes.authorId))
+    .where(scope === 'mine' ? eq(quizzes.authorId, userId) : undefined)
+    .orderBy(desc(quizzes.updatedAt))
+
+  return rows.map(r => ({ ...r, isOwner: r.authorId === userId }))
 }
 
 /** Loads a quiz with all questions in the shared schema format. */
@@ -59,8 +87,9 @@ async function assertImagesExist(tx: Tx, questions: Question[]) {
 /**
  * Replaces all questions of a quiz. Ids sent by the client are kept only if they already
  * belonged to this quiz, so foreign ids can't hijack other rows.
+ * Kept questions keep their origin unless listed in `reassign` (e.g. edited by an agent).
  */
-export async function replaceQuestions(tx: Tx, quizId: string, questions: Question[], createdVia: CreatedVia) {
+export async function replaceQuestions(tx: Tx, quizId: string, questions: Question[], createdVia: CreatedVia, reassign?: Set<string>) {
   await assertImagesExist(tx, questions)
 
   const existing = await tx.select({ id: tables.questions.id, createdVia: tables.questions.createdVia })
@@ -77,7 +106,9 @@ export async function replaceQuestions(tx: Tx, quizId: string, questions: Questi
 
   for (const [position, q] of questions.entries()) {
     const { question, options } = questionToRows(q, quizId, position, createdVia)
-    if (question.id && ownQuestions.has(question.id)) question.createdVia = ownQuestions.get(question.id)!
+    if (question.id && ownQuestions.has(question.id)) {
+      if (!reassign?.has(question.id)) question.createdVia = ownQuestions.get(question.id)!
+    }
     else delete question.id
     const inserted = await tx.insert(tables.questions).values(question).returning({ id: tables.questions.id }).get()
 
@@ -107,7 +138,7 @@ export async function createQuiz(authorId: string, quiz: Quiz, createdVia: Creat
   })
 }
 
-export async function updateQuiz(id: string, quiz: Quiz) {
+export async function updateQuiz(id: string, quiz: Quiz, createdVia: CreatedVia = 'editor', reassign?: Set<string>) {
   return await useDb().transaction(async (tx) => {
     const row = await tx.update(tables.quizzes).set({
       title: quiz.title,
@@ -116,7 +147,7 @@ export async function updateQuiz(id: string, quiz: Quiz) {
       status: quiz.status,
       updatedAt: new Date(),
     }).where(eq(tables.quizzes.id, id)).returning().get()
-    await replaceQuestions(tx, id, quiz.questions, 'editor')
+    await replaceQuestions(tx, id, quiz.questions, createdVia, reassign)
     return row
   })
 }

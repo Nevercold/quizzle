@@ -50,3 +50,11 @@ export async function processImage(input: Buffer) {
 
   return { id, width: largest.info.width, height: largest.info.height }
 }
+
+/** Processes an image and registers it (idempotent for identical images). */
+export async function storeImage(input: Buffer, uploadedBy: string) {
+  if (input.length > MAX_UPLOAD_BYTES) throw createError({ statusCode: 413, message: 'Das Bild ist zu groß (max. 10 MB).' })
+  const image = await processImage(input)
+  await useDb().insert(tables.images).values({ ...image, uploadedBy }).onConflictDoNothing()
+  return image
+}
