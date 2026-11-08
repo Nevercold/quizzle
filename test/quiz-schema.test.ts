@@ -11,7 +11,7 @@ describe('questionSchema', () => {
       { ...base, type: 'multiple', options: [{ text: 'A', isCorrect: true }, { text: 'B', isCorrect: true }] },
       { ...base, type: 'truefalse', correct: false },
       { ...base, type: 'order', items: [{ text: 'SELECT' }, { text: 'FROM' }, { text: 'WHERE' }] },
-      { ...base, type: 'estimate', estimate: { min: 0, max: 100, step: 1, correct: 42, tolerance: 5 } },
+      { ...base, type: 'estimate', estimate: { min: 0, max: 100, step: 1, correct: 42, tolerance: 5, zeroDistance: 20 } },
     ]
     for (const q of valid) expect(questionSchema.safeParse(q).success, q.type).toBe(true)
   })
@@ -33,9 +33,12 @@ describe('questionSchema', () => {
 
   it('rejects estimate configs with the correct value out of range or min >= max', () => {
     const q = (estimate: object) => ({ ...base, type: 'estimate', estimate })
-    expect(questionSchema.safeParse(q({ min: 0, max: 10, step: 1, correct: 11, tolerance: 0 })).success).toBe(false)
-    expect(questionSchema.safeParse(q({ min: 10, max: 10, step: 1, correct: 10, tolerance: 0 })).success).toBe(false)
-    expect(questionSchema.safeParse(q({ min: 0, max: 10, step: 0, correct: 5, tolerance: 0 })).success).toBe(false)
+    expect(questionSchema.safeParse(q({ min: 0, max: 10, step: 1, correct: 11, tolerance: 0, zeroDistance: 2 })).success).toBe(false)
+    expect(questionSchema.safeParse(q({ min: 10, max: 10, step: 1, correct: 10, tolerance: 0, zeroDistance: 2 })).success).toBe(false)
+    expect(questionSchema.safeParse(q({ min: 0, max: 10, step: 0, correct: 5, tolerance: 0, zeroDistance: 2 })).success).toBe(false)
+    // zeroDistance must be larger than the tolerance
+    expect(questionSchema.safeParse(q({ min: 0, max: 10, step: 1, correct: 5, tolerance: 2, zeroDistance: 2 })).success).toBe(false)
+    expect(questionSchema.safeParse(q({ min: 0, max: 10, step: 1, correct: 5, tolerance: 0 })).success).toBe(false)
   })
 
   it('rejects empty question text and unknown types', () => {

@@ -19,6 +19,9 @@ const dirty = computed(() => JSON.stringify(state.value) !== saved.value)
 const selected = ref(0)
 const saving = ref(false)
 
+const { startGame, starting } = useStartGame()
+const canPlay = computed(() => !dirty.value && state.value.status === 'ready' && state.value.questions.length > 0)
+
 const current = computed({
   get: () => state.value.questions[selected.value],
   set: (q) => {
@@ -182,6 +185,19 @@ async function duplicate() {
           >
             Duplizieren
           </UButton>
+          <UTooltip
+            :text="canPlay ? 'Live-Spiel starten' : 'Nur gespeicherte Quizze mit Status „Bereit“ können gespielt werden'"
+          >
+            <UButton
+              icon="i-lucide-play"
+              color="success"
+              :disabled="!canPlay"
+              :loading="!!starting"
+              @click="startGame(id)"
+            >
+              <span class="hidden sm:inline">Spielen</span>
+            </UButton>
+          </UTooltip>
         </template>
       </UDashboardNavbar>
     </template>

@@ -23,8 +23,8 @@
 | 📝 Quiz editor: single/multiple choice, true/false, ordering, estimates, code blocks, images | ✅ |
 | 📦 JSON import/export, duplicating quizzes of colleagues | ✅ |
 | 🤖 MCP server: AI agents can draft quizzes (reviewed by the teacher before playing) | ✅ |
-| 📺 Projector view with timer, reveal, scoreboard & podium | 🚧 |
-| 📱 Join via PIN/QR code without an account, automatic reconnect | 🚧 |
+| 📺 Projector view with timer, reveal, scoreboard & podium | ✅ |
+| 📱 Join via PIN/QR code without an account, automatic reconnect | ✅ |
 | 👥 Optional team mode | 🚧 |
 | 🎉 Emoji reactions, streaks, confetti | 🚧 |
 
@@ -158,6 +158,7 @@ pnpm dev               # http://localhost:3000
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm build` | Production build |
 | `pnpm db:generate --name <name>` | Generate a migration after a schema change |
+| `node scripts/simulate-game.mjs` | Play a full game with bots against a running server (see script header) |
 
 Conventions, project structure and notes for AI agents: [`AGENTS.md`](./AGENTS.md).
 

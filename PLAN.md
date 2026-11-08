@@ -134,7 +134,8 @@ game_result    (sessionId, summary)
 - JSON export (`format: "quizzle", version: 1`) contains no ids and **no images**. Imports are created with
   `createdVia: "import"`.
 - Defaults for new questions: 20 seconds, 1000 points.
-- Open for phase 4: how the estimate score falls off outside the tolerance ("linear → 0" needs an end point).
+- Estimate questions have their own `zeroDistance` per question: full points within the tolerance, linear down to
+  0 points at `zeroDistance` (decided before phase 4).
 
 ## Implementation notes (phase 3)
 
@@ -148,12 +149,28 @@ game_result    (sessionId, summary)
 - `upload_image`: URL (http/https, ports 80/443, max. 3 redirects, 10 s timeout, private/internal addresses
   blocked at connect time) or base64.
 
+## Implementation notes (phase 4)
+
+- Pure, unit-tested state machine `server/game/engine.ts`; `server/game/registry.ts` owns PINs, sockets, timers and
+  persistence. WebSocket route `/_ws`, protocol in `shared/utils/game.ts` (full view snapshots per phase).
+- Teachers authenticate on the socket with a per-game host token (from `GET /api/sessions/:id`), players with a
+  player token stored in `localStorage` (automatic rejoin after reloads / Wi-Fi drops).
+- Only quizzes with status "ready" and at least one question can be played; any teacher may play any quiz.
+- Answers arriving up to 500 ms after the deadline still count (latency); points are booked at the reveal.
+- Players can join late (until the podium). Max. 60 players, unique nicknames (case-insensitive).
+- Stored per game: anonymous per-question statistics only (no nicknames). Games live in memory; a server restart
+  ends running games. Finished games are removed after 30 min, abandoned ones after 3 h.
+- Login rate limit is per IP + email (teachers share the school's IP); PIN checks / joins have generous per-IP limits.
+- Streak bonus moved to phase 6 (bonus amount still to be decided).
+- `scripts/simulate-game.mjs` plays a full game with bots (smoke/load test).
+- Projector layout overflows on small windows (long code + many items) → phase 5.
+
 ## Phases
 
 1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
 2. ✅ **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
 3. ✅ **MCP server** – API tokens, tools, draft status
-4. **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
+4. ✅ **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
 5. **UIs** – projector and phone views, reveal, scoreboard, podium
 6. **Team mode & fun stuff**
 7. **Polish** – analytics, load test (~60 bots), deployment docs

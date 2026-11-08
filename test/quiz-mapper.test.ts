@@ -20,7 +20,7 @@ describe('quiz mapper', () => {
       { ...base, type: 'multiple', options: [{ id: 'a', text: 'A', isCorrect: true }, { id: 'b', text: 'B', isCorrect: true }] },
       { ...base, type: 'truefalse', correct: false },
       { ...base, type: 'order', items: [{ id: 'a', text: 'SELECT' }, { id: 'b', text: 'FROM' }, { id: 'c', text: 'WHERE' }] },
-      { ...base, type: 'estimate', estimate: { min: 0, max: 1000, step: 10, correct: 420, tolerance: 20 } },
+      { ...base, type: 'estimate', estimate: { min: 0, max: 1000, step: 10, correct: 420, tolerance: 20, zeroDistance: 100 } },
     ]
     for (const q of questions) expect(roundTrip(q), q.type).toEqual(q)
   })

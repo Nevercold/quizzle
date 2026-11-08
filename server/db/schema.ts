@@ -93,6 +93,32 @@ export const answerOptions = sqliteTable('answer_option', {
   isCorrect: integer({ mode: 'boolean' }).notNull().default(false),
 }, t => [index('answer_option_question_idx').on(t.questionId, t.position)])
 
+/** Per-question statistics of a finished game (anonymous, no nicknames). */
+export interface GameSummaryQuestion {
+  index: number
+  questionId: string | undefined
+  type: (typeof QUESTION_TYPES)[number]
+  text: string
+  skipped: boolean
+  answered: number
+  avgShare: number
+  fullyCorrect: number
+  counts?: Record<string, number>
+}
+
+/** A played round. The live state lives in memory; this row keeps the anonymous result. */
+export const gameSessions = sqliteTable('game_session', {
+  id: id(),
+  quizId: text().notNull().references(() => quizzes.id, { onDelete: 'cascade' }),
+  hostId: text().notNull().references(() => users.id),
+  pin: text().notNull(),
+  quizTitle: text().notNull(),
+  startedAt: createdAt(),
+  endedAt: integer({ mode: 'timestamp' }),
+  playerCount: integer().notNull().default(0),
+  summary: text({ mode: 'json' }).$type<GameSummaryQuestion[]>(),
+}, t => [index('game_session_quiz_idx').on(t.quizId)])
+
 export type User = typeof users.$inferSelect
 export type QuizRow = typeof quizzes.$inferSelect
 export type QuestionRow = typeof questions.$inferSelect

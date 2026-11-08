@@ -85,7 +85,10 @@ export const estimateConfigSchema = z.object({
   step: z.number({ error: 'Zahl angeben' }).positive('Schrittweite muss größer als 0 sein'),
   correct: z.number({ error: 'Zahl angeben' }),
   tolerance: z.number({ error: 'Zahl angeben' }).min(0, 'Toleranz darf nicht negativ sein'),
+  /** Distance from `correct` at which the score reaches 0 (linear between tolerance and this). */
+  zeroDistance: z.number({ error: 'Zahl angeben' }).positive('Muss größer als 0 sein'),
 })
+  .refine(c => c.zeroDistance > c.tolerance, { message: 'Muss größer als die Toleranz sein', path: ['zeroDistance'] })
   .refine(c => c.min < c.max, { message: 'Minimum muss kleiner als Maximum sein', path: ['max'] })
   .refine(c => c.correct >= c.min && c.correct <= c.max, { message: 'Richtiger Wert muss zwischen Minimum und Maximum liegen', path: ['correct'] })
 
@@ -154,7 +157,7 @@ export function newQuestion(type: QuestionType): Question {
     case 'order':
       return { ...base, type, items: [{ text: '' }, { text: '' }, { text: '' }] }
     case 'estimate':
-      return { ...base, type, estimate: { min: 0, max: 100, step: 1, correct: 50, tolerance: 0 } }
+      return { ...base, type, estimate: { min: 0, max: 100, step: 1, correct: 50, tolerance: 0, zeroDistance: 10 } }
   }
 }
 

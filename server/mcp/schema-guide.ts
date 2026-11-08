@@ -49,7 +49,7 @@ export const SCHEMA_GUIDE_EXAMPLES = [
     codeLang: 'sql',
     timeLimitSec: 45,
     points: 1000,
-    estimate: { min: 0, max: 100, step: 1, correct: 42, tolerance: 2 },
+    estimate: { min: 0, max: 100, step: 1, correct: 42, tolerance: 2, zeroDistance: 15 },
   },
 ] as const
 
@@ -78,7 +78,8 @@ ${MAX_QUESTIONS} questions. Every question has:
 - **truefalse**: \`correct: true | false\`.
 - **order**: 2–${MAX_ORDER_ITEMS} \`items\` **in the correct order**; players see them shuffled.
 - **estimate**: number answer. \`estimate\`: \`min\` < \`max\`, \`step\` > 0, \`correct\` within range,
-  \`tolerance\` ≥ 0 (full points within ± tolerance).
+  \`tolerance\` ≥ 0 (full points within ± tolerance), \`zeroDistance\` > tolerance (0 points from this distance on,
+  linear in between). Example: correct 42, tolerance 2, zeroDistance 15 → answer 44 gets full points, 50 about 54 %.
 
 Answer texts: max. 120 characters. Wrong answers should be plausible (typical misconceptions).
 

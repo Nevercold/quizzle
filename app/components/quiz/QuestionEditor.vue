@@ -359,6 +359,20 @@ function moveItem(i: number, delta: -1 | 1) {
         />
       </UFormField>
       <UFormField
+        label="0 Punkte ab Abstand"
+        description="Dazwischen anteilig"
+        :name="name('estimate.zeroDistance')"
+      >
+        <UInput
+          v-model.number="q.estimate.zeroDistance"
+          type="number"
+          min="0"
+          step="any"
+          :disabled="disabled"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField
         label="Schrittweite"
         :name="name('estimate.step')"
       >

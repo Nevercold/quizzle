@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { and, desc, eq, isNotNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Question, Quiz } from '../../shared/utils/quiz'
 import type { PublicUser } from '../utils/auth'
@@ -226,6 +227,34 @@ export function createQuizzleMcpServer(user: PublicUser, origin: string) {
 
     const image = await storeImage(data, user.id)
     return { imageId: image.id, width: image.width, height: image.height, previewUrl: `${origin}${imageUrl(image.id, 800)}` }
+  }))
+
+  server.registerTool('get_session_results', {
+    title: 'Ergebnisse gespielter Runden',
+    description: 'Anonymous per-question results of games the teacher has played (no student names). '
+      + 'Use it to find topics the class struggled with, e.g. to create a follow-up quiz. '
+      + 'avgShare = average correctness 0..1, fullyCorrect = share of fully correct answers, '
+      + 'counts = picks per answer option id (see get_quiz).',
+    inputSchema: {
+      quizId: z.string().optional().describe('Only rounds of this quiz'),
+      limit: z.int().min(1).max(20).default(5),
+    },
+    annotations: { readOnlyHint: true },
+  }, tool(async ({ quizId, limit }) => {
+    const s = tables.gameSessions
+    const rows = await useDb().select().from(s)
+      .where(and(eq(s.hostId, user.id), isNotNull(s.summary), quizId ? eq(s.quizId, quizId) : undefined))
+      .orderBy(desc(s.startedAt))
+      .limit(limit)
+    return rows.map(r => ({
+      sessionId: r.id,
+      quizId: r.quizId,
+      quizTitle: r.quizTitle,
+      startedAt: r.startedAt,
+      endedAt: r.endedAt,
+      playerCount: r.playerCount,
+      questions: r.summary,
+    }))
   }))
 
   // --- resource & prompt ---

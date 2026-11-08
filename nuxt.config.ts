@@ -51,6 +51,7 @@ export default defineNuxtConfig({
 
   nitro: {
     externals: { traceInclude: libsqlNativeBinary() },
+    experimental: { websocket: true },
   },
 
   eslint: {

@@ -25,15 +25,17 @@ migrations match the schema, plus a production build.
 - **nuxt-auth-utils** for teacher sessions (sealed cookie, `NUXT_APP_SECRET`)
 - **Zod 4** for all validation; schemas in `shared/utils/` (auto-imported on client and server)
 - **MCP server** at `/mcp` (`@modelcontextprotocol/sdk`, stateless Streamable HTTP, personal API tokens)
-- `sharp` for images; planned: WebSockets via Nitro (phase 4)
+- `sharp` for images, **WebSockets** via Nitro/crossws (`/_ws`) for live games, `uqr` for QR codes
 
 ## Structure
 
 ```
 app/
-  pages/            index (student join), login, invite/[token], quizzes/ (list + [id] editor), admin/users, settings
-  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, quiz/QuestionEditor, quiz/ImageField
-  layouts/          default (lean: students/login), dashboard (teachers, UDashboardGroup)
+  pages/            index (student join), play/[pin] (phone), host/[id] (projector), login, invite/[token],
+                    quizzes/ (list + [id] editor), admin/users, settings
+  composables/      useGameSocket (reconnecting WebSocket), useCountdown, useStartGame
+  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, quiz/*, play/AnswerInput, host/QuestionView
+  layouts/          default (lean: students/login), dashboard (teachers), projector (full screen)
   middleware/       auth, admin (UI convenience only!)
   plugins/          zod-locale (German validation messages), session-expired.client (401 → login)
   utils/            client helpers (auto-imported)
@@ -43,6 +45,8 @@ server/
   db/migrations/    generated SQL migrations (never edit once committed)
   routes/images/    public image files (content-hashed, immutable cache)
   routes/mcp.ts     MCP endpoint (token auth, rate limits)
+  routes/_ws.ts     live game WebSocket
+  game/             engine.ts (pure game state machine, unit-tested), registry.ts (games, sockets, timers, DB)
   mcp/              MCP server: tools/resource/prompt (server.ts), quiz://schema content (schema-guide.ts)
   utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites,
                     quizzes (load/save, ownership), quiz-mapper (pure row ↔ schema), images (sharp),
@@ -50,7 +54,8 @@ server/
   middleware/       00.db.ts waits for migrations
   plugins/          db (migrations), zod-locale, session-check (re-validates the session against the DB)
 shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (auth/users),
-                    images.ts (URLs), zod-locale.ts
+                    scoring.ts (answers + points, pure), game.ts (WebSocket protocol, views), images.ts, zod-locale.ts
+scripts/            generate-icons.mjs, simulate-game.mjs (bots play a full game: smoke/load test)
 public/             favicon.svg (source) + generated PNG icons (node scripts/generate-icons.mjs)
 shared/types/       types (e.g. session user for #auth-utils)
 test/               Vitest unit tests (pure logic, no Nuxt context)
@@ -115,10 +120,15 @@ Details: skill `.claude/skills/db-migration`.
 - New Nitro plugins (`server/plugins/*`) need a dev-server restart.
 - MCP: every write tool must go through `changeOwnQuiz`/`createQuiz(…, 'mcp')` so the quiz becomes a draft.
   Details: skill `.claude/skills/mcp-tool`.
+- Game rules belong in `server/game/engine.ts` (pure, tested), never in the socket layer. The solution must never
+  be part of a player view before the reveal (tested).
+- `crossws` isn't a direct dependency; its `Peer` type is derived from `defineWebSocketHandler` (registry.ts).
+- After changing the game flow, run `node scripts/simulate-game.mjs` against a dev server (see the script header).
 - Changing the logo: edit `public/favicon.svg` **and** `app/components/AppLogo.vue`, then run
   `node scripts/generate-icons.mjs`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phases 1–3 (foundation, quiz editor, MCP server) are done.** Next: phase 4 (live core).
+See "Phases" in `PLAN.md`. **Phases 1–4 (foundation, editor, MCP, live core) are done.** Next: OAuth for MCP, then
+phase 5 (UI polish).
 Update `PLAN.md` when a phase is completed.

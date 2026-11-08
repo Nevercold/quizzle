@@ -34,6 +34,7 @@ const filtered = computed(() => {
 })
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' })
+const { startGame, starting } = useStartGame()
 
 // --- create / import ---
 const creating = ref(false)
@@ -253,6 +254,15 @@ function actions(row: Row): DropdownMenuItem[][] {
               <template v-if="!quiz.isOwner">{{ quiz.authorName }} · </template>{{ dateFormat.format(new Date(quiz.updatedAt)) }}
             </span>
           </div>
+          <UButton
+            v-if="quiz.status === 'ready' && quiz.questionCount > 0"
+            icon="i-lucide-play"
+            block
+            :loading="starting === quiz.id"
+            @click="startGame(quiz.id)"
+          >
+            Spielen
+          </UButton>
         </UCard>
       </div>
 
