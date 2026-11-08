@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { LeaderboardEntry } from '#shared/utils/game'
+import type { RankRow } from '~/utils/rank'
 
-// Final podium: places 2–1–3 as steps, everyone else below.
-const props = defineProps<{ entries: LeaderboardEntry[] }>()
+// Final podium (players or teams): places 2–1–3 as steps, everyone else below.
+const props = defineProps<{ entries: RankRow[] }>()
 
 const steps = computed(() => {
   const [first, second, third] = props.entries
@@ -25,11 +25,18 @@ const rest = computed(() => props.entries.slice(3, 13))
         :style="{ animationDelay: `${[400, 900, 0][i]}ms` }"
       >
         <span class="text-[clamp(2rem,4vw,4rem)]">{{ s.medal }}</span>
-        <span class="text-[clamp(1.1rem,2.2vw,2.25rem)] font-bold text-highlighted text-center truncate max-w-full">{{ s.entry!.nickname }}</span>
+        <span class="text-[clamp(1.1rem,2.2vw,2.25rem)] font-bold text-highlighted text-center max-w-full flex items-center gap-2 min-w-0">
+          <RankBadge
+            :avatar="s.entry!.avatar"
+            :color="s.entry!.color"
+          />
+          <span class="truncate">{{ s.entry!.name }}</span>
+        </span>
         <span class="text-[clamp(0.9rem,1.6vw,1.5rem)] text-muted tabular-nums">{{ s.entry!.score.toLocaleString('de-DE') }} Punkte</span>
         <div
-          class="w-full rounded-t-2xl grid place-items-start justify-center pt-3 text-[clamp(2rem,4vw,4rem)] font-extrabold text-inverted"
-          :class="[s.height, s.entry!.rank === 1 ? 'bg-primary' : 'bg-primary/70']"
+          class="w-full rounded-t-2xl grid place-items-start justify-center pt-3 text-[clamp(2rem,4vw,4rem)] font-extrabold"
+          :class="[s.height, s.entry!.color ? 'text-white' : s.entry!.rank === 1 ? 'bg-primary text-inverted' : 'bg-primary/70 text-inverted']"
+          :style="s.entry!.color ? { backgroundColor: s.entry!.color } : undefined"
         >
           {{ s.entry!.rank }}
         </div>
@@ -45,7 +52,7 @@ const rest = computed(() => props.entries.slice(3, 13))
         :key="e.id"
         class="flex justify-between gap-3 rounded-lg px-4 py-1.5 bg-elevated"
       >
-        <span class="truncate">{{ e.rank }}. {{ e.nickname }}</span>
+        <span class="truncate">{{ e.rank }}. {{ e.avatar ?? '' }} {{ e.name }}</span>
         <span class="tabular-nums text-muted">{{ e.score.toLocaleString('de-DE') }}</span>
       </li>
     </ol>

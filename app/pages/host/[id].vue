@@ -19,6 +19,7 @@ const answeredCount = ref(0)
 // Per-player results stay hidden until the teacher chooses to show them (nobody is exposed by default)
 const showResults = ref(false)
 watch(() => view.value?.phase, () => (showResults.value = false))
+const awayNames = computed(() => view.value?.results?.filter(r => r.away).map(r => r.nickname) ?? [])
 
 // Preload the next question's image while the scoreboard is shown (no wait when it appears)
 useHead({
@@ -35,9 +36,12 @@ const { status, send } = useGameSocket({
       answeredCount.value = msg.view.answeredCount ?? 0
     }
     if (msg.t === 'answers') answeredCount.value = msg.answeredCount
+    if (msg.t === 'reaction') reactions.value?.add(msg.emoji)
     if (msg.t === 'error') toast.add({ title: msg.message, color: 'error' })
   },
 })
+
+const reactions = useTemplateRef('reactions')
 
 const control = (action: ControlAction) => send({ t: 'control', action })
 
@@ -53,6 +57,23 @@ const joinHost = computed(() => joinUrl.value.replace(/^https?:\/\//, '').replac
 
 const { seconds, progress, paused } = useCountdown(() => view.value?.timer, () => view.value?.question?.timeLimitSec)
 const connectedCount = computed(() => view.value?.players.filter(p => p.connected).length ?? 0)
+
+// --- sounds (projector only) ---
+const { muted, play } = useSounds()
+// Keyed by phase + question, so skipping straight to the next question also plays the start sound
+watch(() => view.value && `${view.value.phase}:${view.value.question?.index ?? ''}`, (key, before) => {
+  if (!key || !before || key === before) return
+  const phase = view.value!.phase
+  if (phase === 'question') play('start')
+  if (phase === 'reveal') play('reveal')
+  if (phase === 'podium') play('fanfare')
+})
+watch(() => view.value?.players.length ?? 0, (n, before) => {
+  if (view.value?.phase === 'lobby' && n > before) play('join')
+})
+watch(seconds, (s, before) => {
+  if (view.value?.phase === 'question' && !paused.value && s !== before && s > 0 && s <= 5) play('tick')
+})
 
 // --- primary action (button + Space / → / Enter) ---
 const primary = computed<{ label: string, action: ControlAction, icon: string } | null>(() => {
@@ -94,7 +115,8 @@ async function toggleFullscreen() {
 </script>
 
 <template>
-  <div class="flex-1 min-h-0 flex flex-col p-4 md:p-[3vh] gap-[2vh]">
+  <div class="isolate flex-1 min-h-0 flex flex-col p-4 md:p-[3vh] gap-[2vh]">
+    <HostReactions ref="reactions" />
     <!-- Top bar -->
     <header class="flex items-center gap-4">
       <AppLogo />
@@ -118,6 +140,15 @@ async function toggleFullscreen() {
           variant="outline"
           class="font-mono"
         >PIN {{ pinFormatted }}</UBadge>
+        <UTooltip :text="muted ? 'Ton an' : 'Ton aus'">
+          <UButton
+            :icon="muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'"
+            color="neutral"
+            variant="ghost"
+            :aria-label="muted ? 'Ton an' : 'Ton aus'"
+            @click="muted = !muted"
+          />
+        </UTooltip>
         <UTooltip text="Vollbild">
           <UButton
             icon="i-lucide-maximize"
@@ -170,27 +201,13 @@ async function toggleFullscreen() {
         <!-- eslint-enable vue/no-v-html -->
       </div>
 
-      <div class="w-full max-w-5xl">
-        <p class="text-center text-xl text-muted mb-4">
-          {{ view.players.length }} {{ view.players.length === 1 ? 'Person ist' : 'Personen sind' }} dabei
-          <span
-            v-if="view.players.length"
-            class="text-sm"
-          >· zum Entfernen anklicken</span>
-        </p>
-        <div class="flex flex-wrap justify-center gap-3">
-          <button
-            v-for="p in view.players"
-            :key="p.id"
-            type="button"
-            class="rounded-full bg-elevated px-5 py-2 text-xl font-semibold hover:bg-error/15 hover:line-through transition"
-            :class="{ 'opacity-50': !p.connected }"
-            @click="toKick = p"
-          >
-            {{ p.nickname }}
-          </button>
-        </div>
-      </div>
+      <HostLobby
+        :view="view"
+        @kick="p => (toKick = p)"
+        @teams="c => send({ t: 'teams', ...c })"
+        @rename="(teamId, name) => send({ t: 'renameTeam', teamId, name })"
+        @move="(playerId, teamId) => send({ t: 'moveTeam', playerId, teamId })"
+      />
     </main>
 
     <!-- Question & reveal -->
@@ -243,7 +260,7 @@ async function toggleFullscreen() {
       <h1 class="text-[clamp(2rem,4vw,4rem)] font-bold text-highlighted">
         Rangliste
       </h1>
-      <HostScoreboard :entries="view.leaderboard ?? []" />
+      <HostScoreboard :entries="view.teamMode ? teamRows(view.teams ?? []) : playerRows(view.leaderboard ?? [])" />
     </main>
 
     <!-- Podium / ended -->
@@ -254,7 +271,26 @@ async function toggleFullscreen() {
       <h1 class="text-[clamp(2rem,4vw,4rem)] font-bold text-highlighted">
         {{ view.phase === 'podium' ? 'Siegertreppchen' : 'Spiel beendet' }}
       </h1>
-      <HostPodium :entries="view.leaderboard ?? []" />
+      <HostConfetti v-if="view.phase === 'podium'" />
+      <HostPodium :entries="view.teamMode ? teamRows(view.teams ?? []) : playerRows(view.leaderboard ?? [])" />
+      <section
+        v-if="view.teamMode && view.leaderboard?.length"
+        class="w-full max-w-3xl flex flex-col items-center gap-2"
+      >
+        <h2 class="text-[clamp(1rem,1.6vw,1.5rem)] font-semibold text-muted">
+          Beste Einzelspieler
+        </h2>
+        <ol class="w-full grid sm:grid-cols-3 gap-2 text-[clamp(0.9rem,1.5vw,1.4rem)]">
+          <li
+            v-for="e in view.leaderboard.slice(0, 3)"
+            :key="e.id"
+            class="flex justify-between gap-3 rounded-lg px-4 py-1.5 bg-elevated"
+          >
+            <span class="truncate">{{ e.rank }}. {{ e.avatar }} {{ e.nickname }}</span>
+            <span class="tabular-nums text-muted">{{ e.score.toLocaleString('de-DE') }}</span>
+          </li>
+        </ol>
+      </section>
       <UButton
         v-if="view.phase === 'ended'"
         :to="`/quizzes/${session?.quizId}`"
@@ -290,6 +326,28 @@ async function toggleFullscreen() {
           Überspringen
         </UButton>
       </template>
+      <!-- Only on click: the projector is visible to the whole class -->
+      <UPopover v-if="view.phase === 'reveal' && awayNames.length">
+        <UButton
+          icon="i-lucide-app-window"
+          color="warning"
+          variant="soft"
+          size="xl"
+          :aria-label="`${awayNames.length} haben die Seite verlassen`"
+        >
+          {{ awayNames.length }}
+        </UButton>
+        <template #content>
+          <div class="p-3 max-w-xs flex flex-col gap-2">
+            <p class="text-sm text-muted">
+              Haben während der Frage vor dem Antworten die Seite verlassen (App- oder Tab-Wechsel, auch Bildschirmsperre):
+            </p>
+            <p class="font-semibold">
+              {{ awayNames.join(', ') }}
+            </p>
+          </div>
+        </template>
+      </UPopover>
       <UButton
         v-if="view.phase === 'reveal'"
         :icon="showResults ? 'i-lucide-eye-off' : 'i-lucide-users'"

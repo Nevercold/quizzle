@@ -63,6 +63,15 @@ export function timeFactor(elapsedMs: number, limitMs: number): number {
   return 1 - 0.5 * ratio
 }
 
+/** An answer keeps the streak alive if it is at least this correct. */
+export const STREAK_MIN_SHARE = 0.5
+
+/** Streak bonus on a question's points: +10 % from 3 in a row, +10 % per further answer, at most +50 %. */
+export function streakBonusRate(streak: number): number {
+  if (streak < 3) return 0
+  return Math.min(0.5, (streak - 2) / 10)
+}
+
 export function scoreAnswer(question: Question, answer: Answer, elapsedMs: number) {
   const share = answerShare(question, answer)
   const points = Math.round(question.points * share * timeFactor(elapsedMs, question.timeLimitSec * 1000))

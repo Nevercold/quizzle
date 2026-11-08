@@ -12,6 +12,34 @@ export const NICKNAME_MAX = 20
 
 export type GamePhase = 'lobby' | 'question' | 'reveal' | 'scoreboard' | 'podium' | 'ended'
 
+export const TEAM_MIN = 2
+export const TEAM_MAX = 8
+export const TEAM_NAME_MAX = 24
+/** Default team names (editable in the lobby) and colors, in team order */
+export const TEAM_PRESETS: { name: string, color: string }[] = [
+  { name: 'Bugjäger', color: '#dc2626' },
+  { name: 'Null Pointer', color: '#2563eb' },
+  { name: 'Ctrl+Alt+Elite', color: '#d97706' },
+  { name: 'Cache me if you can', color: '#16a34a' },
+  { name: 'Die Primärschlüssel', color: '#7c3aed' },
+  { name: 'Byte Club', color: '#db2777' },
+  { name: 'Root-Rechte', color: '#0891b2' },
+  { name: 'Merge-Konflikt', color: '#475569' },
+]
+export type TeamMode = 'auto' | 'self'
+
+/** Avatars, assigned randomly on join (unique while there are enough) */
+export const AVATARS: string[] = [
+  '🦊', '🐼', '🐨', '🐯', '🦁', '🐸', '🐵', '🐧', '🦉', '🦄', '🐙', '🦀', '🐢', '🦔', '🦜',
+  '🐳', '🦈', '🐝', '🦋', '🐞', '🦖', '🐲', '🦒', '🦓', '🦘', '🦥', '🦦', '🦩', '🐌', '🦇',
+  '🐺', '🐻', '🐰', '🐹', '🐭', '🐷', '🐮', '🐔', '🦆', '🦅', '🐊', '🦎', '🐡', '🦑', '🦐',
+]
+
+/** Players may react at most once per this interval (server-enforced) */
+export const REACTION_INTERVAL_MS = 1000
+export const REACTIONS = ['👍', '😂', '😮', '🔥', '❤️', '🤯'] as const
+export type Reaction = typeof REACTIONS[number]
+
 export const nicknameSchema = z.string().trim()
   .min(1, 'Bitte gib einen Namen ein')
   .max(NICKNAME_MAX, `Maximal ${NICKNAME_MAX} Zeichen`)
@@ -29,6 +57,14 @@ export const clientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('answer'), questionIndex: z.int().min(0), answer: answerSchema }),
   z.object({ t: z.literal('control'), action: z.enum(['start', 'reveal', 'next', 'skip', 'pause', 'resume', 'end']) }),
   z.object({ t: z.literal('kick'), playerId: z.string().max(64) }),
+  // Team mode (host, lobby only): off, or `count` teams assigned automatically / chosen by the players
+  z.object({ t: z.literal('teams'), enabled: z.boolean(), count: z.int().min(TEAM_MIN).max(TEAM_MAX), mode: z.enum(['auto', 'self']) }),
+  z.object({ t: z.literal('renameTeam'), teamId: z.string().max(16), name: z.string().trim().min(1, 'Bitte gib einen Namen ein').max(TEAM_NAME_MAX, `Maximal ${TEAM_NAME_MAX} Zeichen`) }),
+  z.object({ t: z.literal('moveTeam'), playerId: z.string().max(64), teamId: z.string().max(16) }),
+  z.object({ t: z.literal('pickTeam'), teamId: z.string().max(16) }),
+  z.object({ t: z.literal('react'), emoji: z.enum(REACTIONS) }),
+  // Player left the page (app/tab switch) during a question before answering; shown to the teacher on demand
+  z.object({ t: z.literal('away'), questionIndex: z.int().min(0) }),
   z.object({ t: z.literal('ping') }),
 ])
 export type ClientMessage = z.infer<typeof clientMessageSchema>
@@ -72,9 +108,23 @@ export interface Distribution {
   avgShare: number
 }
 
+export interface Team { id: string, name: string, color: string }
+
+export interface TeamEntry extends Team {
+  members: number
+  /** Average score of the members (fair for uneven team sizes) */
+  score: number
+  rank: number
+  previousRank?: number
+  /** Average points of the members from the current/last question */
+  gained?: number
+}
+
 export interface LeaderboardEntry {
   id: string
   nickname: string
+  avatar: string
+  teamId: string | null
   score: number
   rank: number
   /** Rank before the current question (for ↑2 / ↓1); undefined for new players */
@@ -98,7 +148,11 @@ export interface HostView {
   phase: GamePhase
   pin: string
   quizTitle: string
-  players: { id: string, nickname: string, connected: boolean, score: number }[]
+  players: { id: string, nickname: string, avatar: string, teamId: string | null, connected: boolean, score: number }[]
+  /** Team mode: null = off */
+  teamMode: TeamMode | null
+  /** Team mode: all teams with member counts; scores/ranks from scoreboard on */
+  teams?: TeamEntry[]
   question?: PublicQuestion
   timer?: Timer
   answeredCount?: number
@@ -107,7 +161,7 @@ export interface HostView {
   leaderboard?: LeaderboardEntry[]
   isLastQuestion?: boolean
   /** Reveal only: per-player correctness of the current question (share 0..1, null = no answer) */
-  results?: { id: string, nickname: string, share: number | null }[]
+  results?: { id: string, nickname: string, share: number | null, away: boolean }[]
   /** Image of the next question, so the projector can preload it during the scoreboard */
   nextImageId?: string | null
 }
@@ -116,14 +170,17 @@ export interface PlayerView {
   role: 'player'
   phase: GamePhase
   quizTitle: string
-  me: { id: string, nickname: string, score: number, rank: number }
+  me: { id: string, nickname: string, avatar: string, teamId: string | null, score: number, rank: number, streak: number }
   playerCount: number
+  teamMode: TeamMode | null
+  /** Team mode: teams (for picking in the lobby and showing the own team); ranked from scoreboard on */
+  teams?: TeamEntry[]
   question?: PublicQuestion
   timer?: Timer
   /** The player already answered the current question */
   answered?: boolean
   /** After reveal: own result for the question */
-  result?: { share: number, points: number, answered: boolean }
+  result?: { share: number, points: number, bonus: number, streak: number, answered: boolean }
   solution?: Solution
   leaderboard?: LeaderboardEntry[]
 }
@@ -135,6 +192,7 @@ export type ServerMessage
     | { t: 'answers', answeredCount: number, playerCount: number }
     | { t: 'ack', questionIndex: number }
     | { t: 'error', code: 'not_found' | 'full' | 'name_taken' | 'kicked' | 'invalid' | 'closed' | 'unauthorized' | 'too_late', message: string }
+    | { t: 'reaction', emoji: Reaction }
     | { t: 'pong' }
 
 /** Strips the solution and shuffles ordering items for players. */

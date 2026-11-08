@@ -25,8 +25,9 @@
 | 🤖 MCP server: AI agents can draft quizzes (reviewed by the teacher before playing) | ✅ |
 | 📺 Projector view with timer, reveal, scoreboard & podium | ✅ |
 | 📱 Join via PIN/QR code without an account, automatic reconnect | ✅ |
-| 👥 Optional team mode | 🚧 |
-| 🎉 Emoji reactions, streaks, confetti | 🚧 |
+| 👥 Optional team mode (automatic or self-chosen teams) | ✅ |
+| 🎉 Emoji reactions, avatars, streak bonus, sounds, confetti | ✅ |
+| 🔎 Makes googling harder: no copying on phones, leaving the page is reported to the teacher | ✅ |
 
 See [`PLAN.md`](./PLAN.md) for the full plan.
 

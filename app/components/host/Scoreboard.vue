@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { LeaderboardEntry } from '#shared/utils/game'
+import type { RankRow } from '~/utils/rank'
 
-// Scoreboard on the projector: starts in the order before the question, then slides into the
-// new order (FLIP via TransitionGroup), with ↑/↓ and the points of the last question.
-const props = defineProps<{ entries: LeaderboardEntry[] }>()
+// Scoreboard on the projector (players or teams): starts in the order before the question, then slides into
+// the new order (FLIP via TransitionGroup), with ↑/↓ and the points of the last question.
+const props = defineProps<{ entries: RankRow[] }>()
 
 const settled = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -18,7 +18,7 @@ const shown = computed(() => settled.value
   ? props.entries
   : [...props.entries].sort((a, b) => (a.previousRank ?? Infinity) - (b.previousRank ?? Infinity)))
 
-function delta(e: LeaderboardEntry) {
+function delta(e: RankRow) {
   return e.previousRank === undefined ? 0 : e.previousRank - e.rank
 }
 </script>
@@ -36,7 +36,17 @@ function delta(e: LeaderboardEntry) {
       :class="e.rank === 1 && settled ? 'bg-primary text-inverted' : 'bg-elevated'"
     >
       <span class="w-[2.2em] font-bold tabular-nums">{{ settled ? e.rank : (e.previousRank ?? '–') }}.</span>
-      <span class="flex-1 font-semibold truncate">{{ e.nickname }}</span>
+      <span class="flex-1 min-w-0 flex items-center gap-3">
+        <RankBadge
+          :avatar="e.avatar"
+          :color="e.color"
+        />
+        <span class="font-semibold truncate">{{ e.name }}</span>
+        <span
+          v-if="e.detail"
+          class="text-[0.6em] opacity-70 shrink-0"
+        >{{ e.detail }}</span>
+      </span>
       <span
         v-if="settled && delta(e) !== 0"
         class="flex items-center text-[0.75em] font-semibold"

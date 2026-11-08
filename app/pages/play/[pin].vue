@@ -31,8 +31,9 @@ function onMessage(msg: ServerMessage) {
   switch (msg.t) {
     case 'welcome':
       if (msg.role === 'player') localStorage.setItem(tokenKey, msg.token)
-      // Resend an answer that may have been lost while offline
+      // Resend an answer / away report that may have been lost while offline
       if (pending.value) send({ t: 'answer', ...pending.value })
+      reportAway()
       break
     case 'view':
       if (msg.view.role === 'player') view.value = msg.view
@@ -78,6 +79,32 @@ function submit(answer: Answer) {
 const answered = computed(() => !!view.value?.answered || !!pending.value)
 const { seconds, progress, paused } = useCountdown(() => view.value?.timer, () => view.value?.question?.timeLimitSec)
 
+// --- leaving the page during a question (possible googling): reported to the teacher ---
+// Phones often drop the socket in the background, so the report is retried on return / reconnect.
+let awayFrom: number | null = null
+function reportAway() {
+  if (awayFrom !== null && send({ t: 'away', questionIndex: awayFrom })) awayFrom = null
+}
+function onVisibilityChange() {
+  const q = view.value?.phase === 'question' ? view.value.question : undefined
+  if (document.visibilityState === 'hidden' && q && !answered.value) awayFrom = q.index
+  reportAway()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange))
+
+// Copying question text is blocked during questions (makes googling a bit harder, not impossible)
+function blockDuringQuestion(e: Event) {
+  if (view.value?.phase === 'question') e.preventDefault()
+}
+
+const myTeam = computed(() => view.value?.teams?.find(t => t.id === view.value?.me.teamId))
+const canReact = computed(() => !!view.value && view.value.phase !== 'question' && view.value.phase !== 'ended')
+
+function pickTeam(teamId: string) {
+  send({ t: 'pickTeam', teamId })
+}
+
 const feedback = computed(() => {
   const r = view.value?.result
   if (!r) return null
@@ -89,14 +116,37 @@ const feedback = computed(() => {
 </script>
 
 <template>
-  <div class="w-full max-w-lg min-h-dvh flex flex-col gap-4 py-4">
+  <div
+    class="w-full max-w-lg min-h-dvh flex flex-col gap-4 py-4"
+    :class="{ 'no-copy': view?.phase === 'question' }"
+    @copy="blockDuringQuestion"
+    @cut="blockDuringQuestion"
+    @contextmenu="blockDuringQuestion"
+  >
     <!-- Header -->
     <header
       v-if="view && !fatal"
       class="flex items-center justify-between gap-3 text-sm"
     >
-      <span class="font-semibold truncate">{{ view.me.nickname }}</span>
+      <span class="flex items-center gap-2 min-w-0">
+        <span
+          class="text-xl leading-none"
+          aria-hidden="true"
+        >{{ view.me.avatar }}</span>
+        <span class="font-semibold truncate">{{ view.me.nickname }}</span>
+        <span
+          v-if="myTeam"
+          class="shrink-0 inline-block size-2.5 rounded-full"
+          :style="{ backgroundColor: myTeam.color }"
+          :title="myTeam.name"
+        />
+      </span>
       <span class="flex items-center gap-3 shrink-0">
+        <span
+          v-if="view.me.streak >= 2"
+          class="font-semibold text-warning"
+          :title="`${view.me.streak} richtige Antworten in Folge`"
+        >🔥 {{ view.me.streak }}</span>
         <span
           v-if="status !== 'open'"
           class="flex items-center gap-1 text-warning"
@@ -144,12 +194,46 @@ const feedback = computed(() => {
       v-else-if="view.phase === 'lobby'"
       class="flex-1 flex flex-col items-center justify-center gap-4 text-center"
     >
-      <span class="text-6xl">🎉</span>
+      <span class="avatar-pop text-7xl">{{ view.me.avatar }}</span>
       <h1 class="text-2xl font-bold">
         Du bist dabei!
       </h1>
       <p class="text-muted">
         Schau auf den Beamer. Gleich geht's los.
+      </p>
+
+      <!-- Team mode: choose a team or show the assigned one -->
+      <div
+        v-if="view.teamMode === 'self' && view.teams"
+        class="w-full flex flex-col gap-2"
+      >
+        <p class="font-semibold">
+          Wähle dein Team:
+        </p>
+        <button
+          v-for="t in view.teams"
+          :key="t.id"
+          type="button"
+          class="w-full flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left font-semibold transition"
+          :style="{ borderColor: t.color, backgroundColor: t.id === view.me.teamId ? t.color : undefined }"
+          :class="t.id === view.me.teamId ? 'text-white' : ''"
+          :aria-pressed="t.id === view.me.teamId"
+          @click="pickTeam(t.id)"
+        >
+          <span
+            class="size-3 rounded-full shrink-0"
+            :style="{ backgroundColor: t.id === view.me.teamId ? 'white' : t.color }"
+          />
+          <span class="flex-1 truncate">{{ t.name }}</span>
+          <span class="text-sm opacity-80 tabular-nums">{{ t.members }}</span>
+        </button>
+      </div>
+      <p
+        v-else-if="myTeam"
+        class="flex items-center gap-2 rounded-xl px-4 py-2 font-semibold text-white"
+        :style="{ backgroundColor: myTeam.color }"
+      >
+        Dein Team: {{ myTeam.name }}
       </p>
       <UBadge
         color="neutral"
@@ -277,6 +361,12 @@ const feedback = computed(() => {
       >
         +{{ view.result.points.toLocaleString('de-DE') }} Punkte
       </p>
+      <p
+        v-if="view.result?.bonus"
+        class="text-lg font-semibold text-warning"
+      >
+        🔥 {{ view.result.streak }}er-Serie: +{{ view.result.bonus.toLocaleString('de-DE') }} Bonus
+      </p>
       <p class="text-muted">
         Platz {{ view.me.rank }} von {{ view.playerCount }}
       </p>
@@ -296,6 +386,13 @@ const feedback = computed(() => {
       <p class="text-xl tabular-nums">
         {{ view.me.score.toLocaleString('de-DE') }} Punkte
       </p>
+      <p
+        v-if="myTeam?.rank"
+        class="mt-4 flex items-center gap-2 rounded-xl px-4 py-2 font-semibold text-white"
+        :style="{ backgroundColor: myTeam.color }"
+      >
+        {{ myTeam.name }}: Platz {{ myTeam.rank }} von {{ view.teams?.length }}
+      </p>
     </div>
 
     <!-- Podium / end -->
@@ -311,7 +408,26 @@ const feedback = computed(() => {
         Platz {{ view.me.rank }} von {{ view.playerCount }} · {{ view.me.score.toLocaleString('de-DE') }} Punkte
       </p>
       <ol
-        v-if="view.leaderboard?.length"
+        v-if="view.teamMode && view.teams?.length"
+        class="w-full max-w-xs flex flex-col gap-1 text-left"
+        aria-label="Team-Wertung"
+      >
+        <li
+          v-for="t in view.teams"
+          :key="t.id"
+          class="flex items-center gap-2 rounded-lg px-3 py-2 bg-elevated"
+          :class="{ 'ring-2 ring-primary': t.id === view.me.teamId }"
+        >
+          <span
+            class="size-2.5 rounded-full shrink-0"
+            :style="{ backgroundColor: t.color }"
+          />
+          <span class="flex-1 truncate">{{ t.rank }}. {{ t.name }}</span>
+          <span class="tabular-nums">{{ t.score.toLocaleString('de-DE') }}</span>
+        </li>
+      </ol>
+      <ol
+        v-else-if="view.leaderboard?.length"
         class="w-full max-w-xs flex flex-col gap-1 text-left"
       >
         <li
@@ -319,10 +435,40 @@ const feedback = computed(() => {
           :key="e.id"
           class="flex justify-between rounded-lg px-3 py-2 bg-elevated"
         >
-          <span>{{ e.rank }}. {{ e.nickname }}</span>
+          <span>{{ e.rank }}. {{ e.avatar }} {{ e.nickname }}</span>
           <span class="tabular-nums">{{ e.score.toLocaleString('de-DE') }}</span>
         </li>
       </ol>
     </div>
+
+    <PlayReactions
+      v-if="canReact && !fatal"
+      :disabled="status !== 'open'"
+      class="mt-auto pt-2"
+      @react="emoji => send({ t: 'react', emoji })"
+    />
   </div>
 </template>
+
+<style scoped>
+/* Inputs stay selectable, otherwise typing breaks in iOS Safari */
+.no-copy :deep(:not(input, textarea)) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.avatar-pop {
+  animation: avatar-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes avatar-pop {
+  from {
+    transform: scale(0.3) rotate(-15deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar-pop {
+    animation: none;
+  }
+}
+</style>

@@ -67,7 +67,8 @@ Optional per question: image, code block (SQL/JS/HTML/…).
 ## Scoring
 
 - Base points × correctness share × time factor (1.0 → 0.5 linearly over the time limit)
-- Streak bonus from 3 in a row (answer ≥ 50 % correct)
+- Streak bonus from 3 in a row (answer ≥ 50 % correct): +10 % on the question's points, +10 % per further answer,
+  at most +50 %; a wrong or missing answer resets the streak
 
 ## Team mode (optional, toggled in the lobby)
 
@@ -193,6 +194,22 @@ game_result    (sessionId, summary)
 - Phone: tap the question image to open it full screen (1600 px variant).
 - Answer colours darkened for white-text contrast on projectors.
 
+## Implementation notes (phase 6)
+
+- Team mode is switched on in the lobby (2–8 teams). Automatic: dealt round-robin; self-chosen: players pick on
+  the phone, whoever hasn't picked is balanced into the smallest teams at the start. Late joiners always go to the
+  smallest team. The teacher can rename teams and move players (lobby only). Team score = average of the members,
+  empty teams are left out. Scoreboard/podium show teams in team mode (+ best three players on the podium).
+- Emoji avatars are assigned randomly (unique while possible). Reactions: 6 fixed emojis, max. 1 per second per
+  player (server-enforced), anonymous on the projector, not offered on the phone during a question. They float
+  behind the content, so they never cover questions or rankings.
+- Sounds are synthesized with the Web Audio API (no audio files), projector only, mute toggle stored per browser.
+- Confetti on the podium: own small canvas animation (no dependency), skipped with `prefers-reduced-motion`.
+- Against googling (can't be prevented, only made harder): copying/selecting question text is blocked on the
+  phone during questions, and leaving the page (app/tab switch, also screen lock) before answering is reported.
+  The teacher sees the names only after clicking a small button in the reveal, because the projector is public.
+  Not detected: second devices, photos of the projector.
+
 ## Phases
 
 1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
@@ -200,5 +217,5 @@ game_result    (sessionId, summary)
 3. ✅ **MCP server** – API tokens, tools, draft status
 4. ✅ **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
 5. ✅ **UIs** – projector and phone views, reveal, scoreboard, podium
-6. **Team mode & fun stuff**
+6. ✅ **Team mode & fun stuff**
 7. **Polish** – analytics, load test (~60 bots), deployment docs

@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Question } from '../../shared/utils/quiz'
 import type { GameSummaryQuestion } from '../db/schema'
-import { scoreAnswer } from '../../shared/utils/scoring'
+import { STREAK_MIN_SHARE, scoreAnswer, streakBonusRate } from '../../shared/utils/scoring'
 import type { Answer } from '../../shared/utils/scoring'
-import { MAX_PLAYERS, toPublicQuestion, toSolution } from '../../shared/utils/game'
-import type { Distribution, GamePhase, HostView, LeaderboardEntry, PlayerView, Timer } from '../../shared/utils/game'
+import { AVATARS, MAX_PLAYERS, REACTION_INTERVAL_MS, TEAM_MAX, TEAM_MIN, TEAM_PRESETS, toPublicQuestion, toSolution } from '../../shared/utils/game'
+import type { Distribution, GamePhase, HostView, LeaderboardEntry, PlayerView, Team, TeamEntry, TeamMode, Timer } from '../../shared/utils/game'
 
 // Server-authoritative game state machine. Pure logic: no sockets, no DB, injectable clock/random,
 // so it can be unit-tested. The registry (registry.ts) owns timers and transport.
@@ -14,15 +14,21 @@ import type { Distribution, GamePhase, HostView, LeaderboardEntry, PlayerView, T
 /** Answers arriving shortly after the deadline still count (network latency on school Wi-Fi). */
 export const ANSWER_GRACE_MS = 500
 
-export interface PlayerAnswer { answer: Answer, at: number, share: number, points: number }
+/** `points` from speed and correctness, `bonus` from the streak (set when the question is revealed) */
+export interface PlayerAnswer { answer: Answer, at: number, share: number, points: number, bonus: number }
 
 export interface Player {
   id: string
   token: string
   nickname: string
+  avatar: string
+  teamId: string | null
   score: number
+  /** Answers in a row that were at least STREAK_MIN_SHARE correct */
+  streak: number
   connected: boolean
   answers: Map<number, PlayerAnswer>
+  lastReactionAt: number
 }
 
 export type JoinResult
@@ -60,6 +66,13 @@ export class Game {
   private readonly orderShuffles = new Map<number, string[]>()
   /** Ranks when the current question opened, to show position changes afterwards */
   private ranksBefore = new Map<string, number>()
+  private teamRanksBefore = new Map<string, number>()
+  /** Per question: players who left the page while it was open (possible googling) */
+  private readonly away = new Map<number, Set<string>>()
+
+  /** Team mode, only changeable in the lobby; null = off */
+  teamMode: TeamMode | null = null
+  teams: Team[] = []
 
   // Timing of the current question (server clock)
   private startedAt = 0
@@ -108,12 +121,103 @@ export class Game {
       id: randomUUID(),
       token: randomBytes(24).toString('base64url'),
       nickname,
+      avatar: this.pickAvatar(),
+      // Self-chosen teams only in the lobby; late joiners are balanced automatically
+      teamId: this.teamMode === 'auto' || (this.teamMode && this.phase !== 'lobby') ? this.smallestTeam() : null,
       score: 0,
+      streak: 0,
       connected: true,
       answers: new Map(),
+      lastReactionAt: 0,
     }
     this.players.set(player.id, player)
     return { ok: true, player }
+  }
+
+  private pickAvatar(): string {
+    const used = new Set([...this.players.values()].map(p => p.avatar))
+    const free = AVATARS.filter(a => !used.has(a))
+    const pool = free.length ? free : AVATARS
+    return pool[Math.floor(this.random() * pool.length)]!
+  }
+
+  /**
+   * Player reports having left the page during the question (sent when hidden, or on return if the socket
+   * was gone). Also accepted right after the reveal, because the report may arrive late.
+   */
+  markAway(playerId: string, questionIndex: number): boolean {
+    if (!this.players.has(playerId) || questionIndex !== this.index) return false
+    if (this.phase !== 'question' && this.phase !== 'reveal') return false
+    const set = this.away.get(questionIndex) ?? new Set()
+    if (set.has(playerId)) return false
+    set.add(playerId)
+    this.away.set(questionIndex, set)
+    return true
+  }
+
+  /** Rate-limited emoji reaction; true if it may be shown on the projector. */
+  react(playerId: string): boolean {
+    const p = this.players.get(playerId)
+    if (!p || this.phase === 'ended') return false
+    const now = this.now()
+    if (now - p.lastReactionAt < REACTION_INTERVAL_MS) return false
+    p.lastReactionAt = now
+    return true
+  }
+
+  // --- teams ---
+
+  /** Switches team mode on/off or changes team count / assignment mode (lobby only). */
+  configureTeams(enabled: boolean, count: number, mode: TeamMode): boolean {
+    if (this.phase !== 'lobby') return false
+    if (!enabled) {
+      this.teamMode = null
+      this.teams = []
+      for (const p of this.players.values()) p.teamId = null
+      return true
+    }
+    const n = Math.min(TEAM_MAX, Math.max(TEAM_MIN, Math.round(count)))
+    // Keep existing teams (and their edited names) when only the count changes
+    this.teams = Array.from({ length: n }, (_, i) => this.teams[i] ?? { id: `t${i + 1}`, ...TEAM_PRESETS[i]! })
+    this.teamMode = mode
+    const ids = new Set(this.teams.map(t => t.id))
+    if (mode === 'auto') {
+      // Balanced: deal players round-robin in join order
+      ;[...this.players.values()].forEach((p, i) => (p.teamId = this.teams[i % n]!.id))
+    }
+    else {
+      for (const p of this.players.values()) if (p.teamId && !ids.has(p.teamId)) p.teamId = null
+    }
+    return true
+  }
+
+  renameTeam(teamId: string, name: string): boolean {
+    const team = this.teams.find(t => t.id === teamId)
+    if (!team) return false
+    team.name = name.trim()
+    return true
+  }
+
+  /** Teacher moves a player (lobby only). */
+  moveToTeam(playerId: string, teamId: string): boolean {
+    const p = this.players.get(playerId)
+    if (this.phase !== 'lobby' || !p || !this.teams.some(t => t.id === teamId)) return false
+    p.teamId = teamId
+    return true
+  }
+
+  /** Player picks a team (lobby, self-selection mode only). */
+  pickTeam(playerId: string, teamId: string): boolean {
+    if (this.teamMode !== 'self') return false
+    return this.moveToTeam(playerId, teamId)
+  }
+
+  private smallestTeam(): string | null {
+    if (!this.teams.length) return null
+    const sizes = new Map(this.teams.map(t => [t.id, 0]))
+    for (const p of this.players.values()) if (p.teamId && sizes.has(p.teamId)) sizes.set(p.teamId, sizes.get(p.teamId)! + 1)
+    // First team with the fewest members (stable for ties)
+    return this.teams.reduce((best, t) => (sizes.get(t.id)! < sizes.get(best.id)! ? t : best)).id
   }
 
   rejoin(token: string): JoinResult {
@@ -144,6 +248,8 @@ export class Game {
 
   start(): boolean {
     if (this.phase !== 'lobby' || this.players.size === 0 || this.questions.length === 0) return false
+    // Players who didn't pick a team are balanced into the smallest ones
+    if (this.teamMode) for (const p of this.players.values()) if (!p.teamId) p.teamId = this.smallestTeam()
     this.openQuestion(0)
     return true
   }
@@ -151,6 +257,7 @@ export class Game {
   private openQuestion(index: number) {
     // Before the first question everybody shares rank 1, so there is no meaningful "before" to compare with
     this.ranksBefore = index === 0 ? new Map() : new Map(this.leaderboard().map(e => [e.id, e.rank]))
+    this.teamRanksBefore = index === 0 ? new Map() : new Map(this.teamLeaderboard().map(e => [e.id, e.rank]))
     this.phase = 'question'
     this.index = index
     this.startedAt = this.now()
@@ -190,7 +297,7 @@ export class Game {
 
     const elapsed = at - this.startedAt - this.pausedTotal
     const { share, points } = scoreAnswer(q, answer, elapsed)
-    player.answers.set(questionIndex, { answer, at, share, points })
+    player.answers.set(questionIndex, { answer, at, share, points, bonus: 0 })
     return 'ok'
   }
 
@@ -214,11 +321,17 @@ export class Game {
     return connected.length > 0 && connected.every(p => p.answers.has(this.index))
   }
 
-  /** Closes the question and books the points. */
+  /** Closes the question, updates streaks and books the points (incl. streak bonus). */
   reveal(): boolean {
     if (this.phase !== 'question') return false
     if (this.paused) this.resume()
-    for (const p of this.players.values()) p.score += p.answers.get(this.index)?.points ?? 0
+    for (const p of this.players.values()) {
+      const a = p.answers.get(this.index)
+      p.streak = a && a.share >= STREAK_MIN_SHARE ? p.streak + 1 : 0
+      if (!a) continue
+      a.bonus = Math.round(a.points * streakBonusRate(p.streak))
+      p.score += a.points + a.bonus
+    }
     this.phase = 'reveal'
     return true
   }
@@ -287,14 +400,58 @@ export class Game {
     sorted.forEach((p, i) => {
       // Standard competition ranking: equal scores share a rank (1, 1, 3)
       const rank = i > 0 && p.score === sorted[i - 1]!.score ? entries[i - 1]!.rank : i + 1
-      const entry: LeaderboardEntry = { id: p.id, nickname: p.nickname, score: p.score, rank }
+      const entry: LeaderboardEntry = { id: p.id, nickname: p.nickname, avatar: p.avatar, teamId: p.teamId, score: p.score, rank }
       if (booked) {
         entry.previousRank = this.ranksBefore.get(p.id)
-        entry.gained = p.answers.get(this.index)?.points ?? 0
+        entry.gained = this.gained(p)
       }
       entries.push(entry)
     })
     return limit ? entries.slice(0, limit) : entries
+  }
+
+  private gained(p: Player) {
+    const a = p.answers.get(this.index)
+    return a ? a.points + a.bonus : 0
+  }
+
+  /** Teams ranked by the average score of their members; empty teams are left out. */
+  teamLeaderboard(): TeamEntry[] {
+    const booked = this.phase === 'reveal' || this.phase === 'scoreboard' || this.phase === 'podium' || this.phase === 'ended'
+    const avg = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x, 0) / xs.length)
+    const rows = this.teams.map((t) => {
+      const members = [...this.players.values()].filter(p => p.teamId === t.id)
+      return { team: t, members }
+    }).filter(r => r.members.length > 0)
+      .map(({ team, members }) => ({
+        ...team,
+        members: members.length,
+        score: avg(members.map(p => p.score)),
+        gained: booked ? avg(members.map(p => this.gained(p))) : undefined,
+      }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'de'))
+
+    const entries: TeamEntry[] = []
+    rows.forEach((r, i) => {
+      const rank = i > 0 && r.score === rows[i - 1]!.score ? entries[i - 1]!.rank : i + 1
+      entries.push({ ...r, rank, previousRank: booked ? this.teamRanksBefore.get(r.id) : undefined })
+    })
+    return entries
+  }
+
+  /** Teams with member counts, unranked (lobby / during questions). */
+  private teamList(): TeamEntry[] {
+    return this.teams.map(t => ({
+      ...t,
+      members: [...this.players.values()].filter(p => p.teamId === t.id).length,
+      score: 0,
+      rank: 0,
+    }))
+  }
+
+  private teamsForView(): TeamEntry[] | undefined {
+    if (!this.teamMode) return undefined
+    return this.phase === 'lobby' || this.phase === 'question' ? this.teamList() : this.teamLeaderboard()
   }
 
   private timer(): Timer {
@@ -346,7 +503,9 @@ export class Game {
       phase: this.phase,
       pin: this.pin,
       quizTitle: this.quizTitle,
-      players: [...this.players.values()].map(p => ({ id: p.id, nickname: p.nickname, connected: p.connected, score: p.score })),
+      players: [...this.players.values()].map(p => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, teamId: p.teamId, connected: p.connected, score: p.score })),
+      teamMode: this.teamMode,
+      teams: this.teamsForView(),
     }
     if (this.phase === 'question') {
       view.question = this.publicQuestion()
@@ -362,6 +521,7 @@ export class Game {
         id: p.id,
         nickname: p.nickname,
         share: p.answers.get(this.index)?.share ?? null,
+        away: !!this.away.get(this.index)?.has(p.id),
       }))
     }
     if (this.phase === 'scoreboard') {
@@ -381,8 +541,10 @@ export class Game {
       role: 'player',
       phase: this.phase,
       quizTitle: this.quizTitle,
-      me: { id: p.id, nickname: p.nickname, score: p.score, rank },
+      me: { id: p.id, nickname: p.nickname, avatar: p.avatar, teamId: p.teamId, score: p.score, rank, streak: p.streak },
       playerCount: this.players.size,
+      teamMode: this.teamMode,
+      teams: this.teamsForView(),
     }
     if (this.phase === 'question') {
       view.question = this.publicQuestion()
@@ -393,7 +555,7 @@ export class Game {
       view.question = this.publicQuestion()
       view.solution = toSolution(this.current!)
       const a = p.answers.get(this.index)
-      view.result = { share: a?.share ?? 0, points: a?.points ?? 0, answered: !!a }
+      view.result = { share: a?.share ?? 0, points: a?.points ?? 0, bonus: a?.bonus ?? 0, streak: p.streak, answered: !!a }
     }
     if (this.phase === 'podium' || this.phase === 'ended') view.leaderboard = this.leaderboard(3)
     return view

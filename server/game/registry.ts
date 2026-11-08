@@ -238,6 +238,44 @@ function onControl(entry: Entry, action: Msg<'control'>['action']) {
   if (actions[action]()) changed(entry)
 }
 
+function sendHostView(entry: Entry) {
+  const view = entry.game.hostView()
+  for (const p of entry.hostPeers) send(p, { t: 'view', view })
+}
+
+function onPlayerMessage(peer: Peer, entry: Entry, playerId: string, msg: ClientMessage) {
+  const { game } = entry
+  switch (msg.t) {
+    case 'answer':
+      return onAnswer(peer, entry, playerId, msg)
+    case 'react':
+      // Anonymous on the projector; silently dropped when rate-limited
+      if (game.react(playerId)) for (const p of entry.hostPeers) send(p, { t: 'reaction', emoji: msg.emoji })
+      return
+    case 'pickTeam':
+      if (game.pickTeam(playerId, msg.teamId)) changed(entry)
+      return
+    case 'away':
+      // Only the host view changes, and only visibly during the reveal
+      if (game.markAway(playerId, msg.questionIndex) && game.phase === 'reveal') sendHostView(entry)
+      return
+    default:
+      return send(peer, { t: 'error', code: 'unauthorized', message: 'Nur die Lehrkraft kann das Spiel steuern.' })
+  }
+}
+
+function onHostMessage(entry: Entry, msg: ClientMessage) {
+  const { game } = entry
+  const ok = (done: boolean) => done && changed(entry)
+  switch (msg.t) {
+    case 'kick': return onKick(entry, msg.playerId)
+    case 'control': return onControl(entry, msg.action)
+    case 'teams': return ok(game.configureTeams(msg.enabled, msg.count, msg.mode))
+    case 'renameTeam': return ok(game.renameTeam(msg.teamId, msg.name))
+    case 'moveTeam': return ok(game.moveToTeam(msg.playerId, msg.teamId))
+  }
+}
+
 export function handleMessage(peer: Peer, msg: ClientMessage) {
   if (msg.t === 'ping') return send(peer, { t: 'pong' })
 
@@ -252,13 +290,7 @@ export function handleMessage(peer: Peer, msg: ClientMessage) {
   const entry = info ? games.get(info.gameId) : undefined
   if (!info || !entry) return send(peer, { t: 'error', code: 'invalid', message: 'Nicht mit einem Spiel verbunden.' })
 
-  if (msg.t === 'answer') {
-    if (info.role === 'player') onAnswer(peer, entry, info.playerId!, msg)
-    return
-  }
-  if (info.role !== 'host') return send(peer, { t: 'error', code: 'unauthorized', message: 'Nur die Lehrkraft kann das Spiel steuern.' })
-  if (msg.t === 'kick') return onKick(entry, msg.playerId)
-  if (msg.t === 'control') return onControl(entry, msg.action)
+  return info.role === 'player' ? onPlayerMessage(peer, entry, info.playerId!, msg) : onHostMessage(entry, msg)
 }
 
 export function handleClose(peer: Peer) {

@@ -34,9 +34,10 @@ migrations match the schema, plus a production build.
 app/
   pages/            index (student join), play/[pin] (phone), host/[id] (projector), login, invite/[token],
                     quizzes/ (list + [id] editor), admin/users, settings
-  composables/      useGameSocket (reconnecting WebSocket), useCountdown, useStartGame, useCodeHighlight (lazy Shiki)
-  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, quiz/*, play/AnswerInput,
-                    host/* (QuestionView, EstimateChart, Scoreboard, Podium, ResultList)
+  composables/      useGameSocket (reconnecting WebSocket), useCountdown, useStartGame, useCodeHighlight (lazy Shiki),
+                    useSounds (Web Audio, projector only)
+  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, RankBadge, quiz/*, play/* (AnswerInput, Reactions),
+                    host/* (Lobby, QuestionView, EstimateChart, ResultList, Scoreboard, Podium, Reactions, Confetti)
   layouts/          default (lean: students/login), dashboard (teachers), projector (full screen)
   middleware/       auth, admin (UI convenience only!)
   plugins/          zod-locale (German validation messages), session-expired.client (401 → login)
@@ -109,6 +110,8 @@ Details: skill `.claude/skills/db-migration`.
 - libsql's native binary is included in the Nitro bundle explicitly via `nitro.externals.traceInclude`
   (see `nuxt.config.ts`). Building inside Docker picks the Linux binary.
 - Pages need a single root element (put modals inside `UDashboardPanel`).
+- Inputs on the projector page must stop Enter/Esc (`@keydown.enter.stop`): the global shortcuts
+  (`defineShortcuts`) only check the focused element, and an input that unmounts on Enter lets it through.
 - Flex items inside scroll containers: `min-h-0`/`min-h-full` replace the automatic minimum size, so children get
   squeezed (cut-off alerts, overflowing QR code). Add `shrink-0` to blocks that must keep their size.
 - Nitro tree-shakes top-level side effects in our own modules. Global setup (e.g. `z.config(...)`) must run from
@@ -138,6 +141,6 @@ Details: skill `.claude/skills/db-migration`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phases 1–5 (foundation, editor, MCP, live core, UIs) and OAuth for MCP are done.**
-Next: phase 6 (team mode & fun stuff).
+See "Phases" in `PLAN.md`. **Phases 1–6 (foundation, editor, MCP, live core, UIs, teams & fun) and OAuth for MCP
+are done.** Next: phase 7 (analytics, load test, deployment docs).
 Update `PLAN.md` when a phase is completed.
