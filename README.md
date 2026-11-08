@@ -45,35 +45,79 @@ See [`PLAN.md`](./PLAN.md) for the full plan.
 
 ## Self-hosting (Docker)
 
-Requirements: a server with Docker and a domain pointing to it.
+There are two variants. Both use the same image and the same `.env`.
+
+| Variant | When | File |
+|---|---|---|
+| **A: with Caddy** | You have a server and a domain, nothing else. Caddy gets a TLS certificate automatically. | `docker-compose.yml` + `Caddyfile` |
+| **B: standalone** | You already run a reverse proxy (nginx, Traefik, Nginx Proxy Manager, …) that handles TLS. | `docker-compose.standalone.yml` |
+
+### Configuration
 
 ```bash
 mkdir quizzle && cd quizzle
-curl -O https://raw.githubusercontent.com/Nevercold/learn/main/docker-compose.yml \
-     -O https://raw.githubusercontent.com/Nevercold/learn/main/Caddyfile \
-     -o .env https://raw.githubusercontent.com/Nevercold/learn/main/.env.example
+curl -o .env https://raw.githubusercontent.com/Nevercold/learn/main/.env.example
 ```
 
 Fill in `.env`:
 
 ```ini
 NUXT_APP_SECRET=<openssl rand -base64 32>
-NUXT_ADMIN_EMAIL=you@school.org
+NUXT_ADMIN_EMAIL=you@example.org
 NUXT_ADMIN_PASSWORD=<strong initial password>
-DOMAIN=quiz.your-school.org
+DOMAIN=quiz.example.org   # only used by variant A
 ```
-
-```bash
-docker compose up -d
-```
-
-Caddy obtains a TLS certificate automatically. Then sign in at `https://<DOMAIN>/login` and invite more teachers
-under **Benutzer** (users).
 
 > Remove `NUXT_ADMIN_PASSWORD` from `.env` after the first start. The admin is only created if the email doesn't
 > exist yet.
 
-**Updates:** `docker compose pull && docker compose up -d`. Database migrations run automatically on startup.
+### A: with Caddy (automatic HTTPS)
+
+```bash
+curl -O https://raw.githubusercontent.com/Nevercold/learn/main/docker-compose.yml \
+     -O https://raw.githubusercontent.com/Nevercold/learn/main/Caddyfile
+docker compose up -d
+```
+
+Ports 80 and 443 must be reachable. Then sign in at `https://<DOMAIN>/login` and invite more teachers under
+**Benutzer** (users).
+
+### B: standalone behind your own reverse proxy
+
+```bash
+curl -O https://raw.githubusercontent.com/Nevercold/learn/main/docker-compose.standalone.yml
+docker compose -f docker-compose.standalone.yml up -d
+```
+
+The app listens on `127.0.0.1:3000` (change with `BIND=0.0.0.0:3000` in `.env` if the proxy runs on another
+host). Your proxy must:
+
+- terminate **HTTPS** (the login cookie is `Secure`),
+- forward **WebSockets** (live games use `/_ws`),
+- pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`,
+- allow request bodies of at least **16 MB** (image uploads).
+
+Example for nginx:
+
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:3000;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  client_max_body_size 16m;
+}
+```
+
+HTTPS is required in both variants: without it, browsers drop the `Secure` login cookie.
+
+### Operations
+
+**Updates:** `docker compose pull && docker compose up -d` (add `-f docker-compose.standalone.yml` for variant B).
+Database migrations run automatically on startup.
 
 **Backups:** back up the `quiz-data` volume (SQLite file + uploads).
 
