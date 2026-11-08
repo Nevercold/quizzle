@@ -149,6 +149,20 @@ game_result    (sessionId, summary)
 - `upload_image`: URL (http/https, ports 80/443, max. 3 redirects, 10 s timeout, private/internal addresses
   blocked at connect time) or base64.
 
+## OAuth for MCP (after phase 4)
+
+- Spec 2026-07-28. Quizzle is its own authorization server (issuer = origin). Endpoints:
+  `/.well-known/oauth-protected-resource[/mcp]`, `/.well-known/oauth-authorization-server`, `/oauth/authorize`
+  (consent page, teacher login), `/oauth/token`, `/oauth/register` (DCR).
+- Client registration: Client ID Metadata Documents (fetched SSRF-safe, cached 10 min) and Dynamic Client
+  Registration (deprecated in the spec, kept for compatibility). Public clients only (no secrets).
+- PKCE S256 only, codes single-use (5 min), exact redirect URI match (loopback: any port), https or loopback
+  redirects only, `iss` in responses, `resource` must be this server.
+- Tokens are rows in `api_token` (`source = oauth`): access token 1 h, refresh token 30 days, rotated on every
+  refresh. Shown and revocable under Einstellungen → API-Tokens. Manual API tokens keep working.
+- One scope `mcp` (= all MCP tools with the teacher's rights).
+- Not implemented: token revocation endpoint (RFC 7009; revoke in the UI instead), CORS for browser-based clients.
+
 ## Implementation notes (phase 4)
 
 - Pure, unit-tested state machine `server/game/engine.ts`; `server/game/registry.ts` owns PINs, sockets, timers and

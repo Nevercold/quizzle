@@ -24,7 +24,8 @@ migrations match the schema, plus a production build.
 - **SQLite via libSQL + Drizzle ORM** (`casing: 'snake_case'`); migrations run automatically on server start
 - **nuxt-auth-utils** for teacher sessions (sealed cookie, `NUXT_APP_SECRET`)
 - **Zod 4** for all validation; schemas in `shared/utils/` (auto-imported on client and server)
-- **MCP server** at `/mcp` (`@modelcontextprotocol/sdk`, stateless Streamable HTTP, personal API tokens)
+- **MCP server** at `/mcp` (`@modelcontextprotocol/sdk`, stateless Streamable HTTP), auth via **OAuth 2.1**
+  (own authorization server, see PLAN.md) or personal API tokens
 - `sharp` for images, **WebSockets** via Nitro/crossws (`/_ws`) for live games, `uqr` for QR codes
 
 ## Structure
@@ -45,12 +46,14 @@ server/
   db/migrations/    generated SQL migrations (never edit once committed)
   routes/images/    public image files (content-hashed, immutable cache)
   routes/mcp.ts     MCP endpoint (token auth, rate limits)
+  routes/oauth/     OAuth token + client registration; routes/.well-known/ metadata documents
+  oauth/core.ts     pure OAuth rules (PKCE, redirect URIs, CIMD, scope, resource), unit-tested
   routes/_ws.ts     live game WebSocket
   game/             engine.ts (pure game state machine, unit-tested), registry.ts (games, sockets, timers, DB)
   mcp/              MCP server: tools/resource/prompt (server.ts), quiz://schema content (schema-guide.ts)
   utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites,
                     quizzes (load/save, ownership), quiz-mapper (pure row ↔ schema), images (sharp),
-                    api-tokens, safe-fetch (SSRF-safe downloads), crypto (token hashing)
+                    api-tokens, safe-fetch (SSRF-safe downloads), crypto (token hashing), oauth (codes, tokens)
   middleware/       00.db.ts waits for migrations
   plugins/          db (migrations), zod-locale, session-check (re-validates the session against the DB)
 shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (auth/users),
@@ -120,6 +123,9 @@ Details: skill `.claude/skills/db-migration`.
 - New Nitro plugins (`server/plugins/*`) need a dev-server restart.
 - MCP: every write tool must go through `changeOwnQuiz`/`createQuiz(…, 'mcp')` so the quiz becomes a draft.
   Details: skill `.claude/skills/mcp-tool`.
+- OAuth: never redirect to an unverified `redirect_uri` (unknown client / unregistered URI → error page).
+  OAuth access tokens are `api_token` rows, so `/mcp` has a single auth path (`requireApiTokenUser`).
+  The consent page must stay non-frameable (`routeRules` in nuxt.config.ts).
 - Game rules belong in `server/game/engine.ts` (pure, tested), never in the socket layer. The solution must never
   be part of a player view before the reveal (tested).
 - `crossws` isn't a direct dependency; its `Peer` type is derived from `defineWebSocketHandler` (registry.ts).
@@ -129,6 +135,6 @@ Details: skill `.claude/skills/db-migration`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phases 1–4 (foundation, editor, MCP, live core) are done.** Next: OAuth for MCP, then
-phase 5 (UI polish).
+See "Phases" in `PLAN.md`. **Phases 1–4 (foundation, editor, MCP, live core) and OAuth for MCP are done.**
+Next: phase 5 (UI polish).
 Update `PLAN.md` when a phase is completed.

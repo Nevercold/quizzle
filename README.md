@@ -126,18 +126,35 @@ Database migrations run automatically on startup.
 Quizzle includes an [MCP](https://modelcontextprotocol.io) server, so agents like Claude can create and edit
 quizzes for you. Everything an agent creates or changes is saved as a **draft** that you review in the editor.
 
-1. In Quizzle: **Einstellungen → API-Tokens → Token erstellen**
-2. Add the server to your client, e.g. Claude Code:
+The MCP endpoint is `https://<DOMAIN>/mcp`. There are two ways to connect:
 
-   ```bash
-   claude mcp add --transport http quizzle https://<DOMAIN>/mcp --header "Authorization: Bearer <token>"
-   ```
+**OAuth (recommended):** Clients with MCP OAuth support (e.g. custom connectors in claude.ai, Claude Code) only
+need the URL. You sign in to Quizzle in the browser and approve access; the connection then shows up under
+**Einstellungen → API-Tokens** and can be revoked there.
 
-3. Ask for a quiz, e.g. *"Erstelle ein Quiz mit 10 Fragen zu SQL JOINs"*.
+```bash
+claude mcp add --transport http quizzle https://<DOMAIN>/mcp
+```
+
+**API token:** for clients without OAuth. Create a token under **Einstellungen → API-Tokens** and send it as
+`Authorization: Bearer <token>` header.
+
+Then ask for a quiz, e.g. *"Erstelle ein Quiz mit 10 Fragen zu SQL JOINs"*.
 
 Tools: `list_quizzes`, `get_quiz`, `create_quiz`, `update_quiz`, `add_questions`, `update_question`,
-`delete_question`, `reorder_questions`, `duplicate_quiz`, `upload_image`. Resource `quiz://schema` describes the
-format, prompt `create_quiz_for_topic` gives the agent guidelines for good questions.
+`delete_question`, `reorder_questions`, `duplicate_quiz`, `upload_image`, `get_session_results`. Resource
+`quiz://schema` describes the format, prompt `create_quiz_for_topic` gives the agent guidelines for good questions.
+
+<details>
+<summary>OAuth details</summary>
+
+OAuth 2.1 per the [MCP authorization spec](https://modelcontextprotocol.io/specification/latest/basic/authorization):
+Protected Resource Metadata (`/.well-known/oauth-protected-resource/mcp`), Authorization Server Metadata
+(`/.well-known/oauth-authorization-server`), Client ID Metadata Documents and Dynamic Client Registration
+(public clients only), PKCE S256, `iss` in authorization responses, access tokens valid for 1 hour, refresh
+tokens for 30 days with rotation.
+
+</details>
 
 ## Development
 

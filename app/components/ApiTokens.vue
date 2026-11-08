@@ -70,7 +70,7 @@ const isExpired = (t: Token) => new Date(t.expiresAt).getTime() < Date.now()
 <template>
   <UPageCard
     title="API-Tokens (KI-Agents)"
-    description="Damit können KI-Agents wie Claude über den MCP-Server Quizze für dich als Entwurf anlegen. Ein Token hat deine Rechte, gib es nicht weiter."
+    description="Damit können KI-Agents wie Claude über den MCP-Server Quizze für dich als Entwurf anlegen. Anwendungen mit OAuth-Unterstützung brauchen kein Token: Server-URL eintragen und Zugriff im Browser erlauben. Die Verbindung erscheint dann hier."
     variant="subtle"
   >
     <div class="flex flex-col gap-3">
@@ -86,7 +86,7 @@ const isExpired = (t: Token) => new Date(t.expiresAt).getTime() < Date.now()
         class="flex items-center gap-3 rounded-lg border border-default p-3"
       >
         <UIcon
-          name="i-lucide-key-round"
+          :name="t.source === 'oauth' ? 'i-lucide-plug' : 'i-lucide-key-round'"
           class="size-5 text-muted shrink-0"
         />
         <div class="flex-1 min-w-0">
@@ -94,9 +94,13 @@ const isExpired = (t: Token) => new Date(t.expiresAt).getTime() < Date.now()
             {{ t.name }}
           </p>
           <p class="text-xs text-muted">
-            <span class="font-mono">{{ t.prefix }}…</span>
-            · {{ t.lastUsedAt ? `zuletzt genutzt ${dateFormat.format(new Date(t.lastUsedAt))}` : 'noch nie genutzt' }}
-            · <span :class="{ 'text-error': isExpired(t) }">{{ isExpired(t) ? 'abgelaufen' : `gültig bis ${dateFormat.format(new Date(t.expiresAt))}` }}</span>
+            <span
+              v-if="t.source === 'manual'"
+              class="font-mono"
+            >{{ t.prefix }}… · </span>
+            <span v-else>Verbunden per OAuth · </span>
+            {{ t.lastUsedAt ? `zuletzt genutzt ${dateFormat.format(new Date(t.lastUsedAt))}` : 'noch nie genutzt' }}
+            · <span :class="{ 'text-error': isExpired(t) }">{{ isExpired(t) ? 'abgelaufen' : `${t.source === 'oauth' ? 'verbunden bis' : 'gültig bis'} ${dateFormat.format(new Date(t.expiresAt))}` }}</span>
           </p>
         </div>
         <UButton

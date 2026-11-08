@@ -29,7 +29,8 @@ export async function requireApiTokenUser(event: H3Event) {
   const token = header.match(/^Bearer\s+(\S+)$/i)?.[1]
 
   const unauthorized = () => {
-    setResponseHeader(event, 'www-authenticate', 'Bearer realm="quizzle"')
+    // RFC 9728 §5.1: tells MCP clients where to find the OAuth metadata
+    setResponseHeader(event, 'www-authenticate', `Bearer resource_metadata="${protectedResourceMetadataUrl(event)}", scope="mcp"`)
     return createError({ statusCode: 401, message: 'Gültiges API-Token erforderlich (Einstellungen → API-Tokens).' })
   }
   if (!token?.startsWith(API_TOKEN_PREFIX)) throw unauthorized()

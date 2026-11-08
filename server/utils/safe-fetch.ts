@@ -48,7 +48,7 @@ function safeLookup(hostname: string, options: LookupOptions, callback: LookupCa
 
 export class SafeFetchError extends Error {}
 
-interface Options { maxBytes: number, timeoutMs: number, maxRedirects: number }
+interface Options { maxBytes: number, timeoutMs: number, maxRedirects: number, accept?: string }
 
 /** Downloads a public http(s) URL into memory with size, time and redirect limits. */
 export async function safeFetchBuffer(rawUrl: string, opts: Options, redirects = 0): Promise<Buffer> {
@@ -72,7 +72,7 @@ export async function safeFetchBuffer(rawUrl: string, opts: Options, redirects =
     const req = client.get(url, {
       lookup: safeLookup as never,
       timeout: opts.timeoutMs,
-      headers: { 'user-agent': 'Quizzle-ImageFetcher/1.0', 'accept': 'image/*' },
+      headers: { 'user-agent': 'Quizzle/1.0', 'accept': opts.accept ?? 'image/*' },
     }, (res) => {
       const status = res.statusCode ?? 0
 
@@ -84,7 +84,7 @@ export async function safeFetchBuffer(rawUrl: string, opts: Options, redirects =
       }
       if (status < 200 || status >= 300) {
         res.resume()
-        return reject(new SafeFetchError(`Bild konnte nicht geladen werden (HTTP ${status}).`))
+        return reject(new SafeFetchError(`Laden fehlgeschlagen (HTTP ${status}).`))
       }
       if (Number(res.headers['content-length'] ?? 0) > opts.maxBytes) {
         res.destroy()

@@ -47,6 +47,11 @@ export default defineNuxtConfig({
       cookie: { sameSite: 'lax' },
     },
   },
+
+  routeRules: {
+    // Consent page must not be framed (clickjacking)
+    '/oauth/**': { headers: { 'x-frame-options': 'DENY', 'content-security-policy': 'frame-ancestors \'none\'' } },
+  },
   compatibilityDate: '2026-11-01',
 
   nitro: {

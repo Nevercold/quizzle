@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const t = tables.apiTokens
   const active = await useDb().select({ n: count() }).from(t)
-    .where(and(eq(t.userId, me.id), isNull(t.revokedAt), gt(t.expiresAt, new Date())))
+    .where(and(eq(t.userId, me.id), eq(t.source, 'manual'), isNull(t.revokedAt), gt(t.expiresAt, new Date())))
     .get()
   if ((active?.n ?? 0) >= MAX_ACTIVE_TOKENS) {
     throw createError({ statusCode: 400, message: `Maximal ${MAX_ACTIVE_TOKENS} aktive Tokens. Widerrufe zuerst ein altes.` })

@@ -28,7 +28,11 @@ export const invites = sqliteTable('invite', {
   createdAt: createdAt(),
 })
 
-/** Personal API tokens for the MCP server. Only the SHA-256 hash is stored. */
+/**
+ * API tokens for the MCP server. Only SHA-256 hashes are stored.
+ * `manual`: created in the settings. `oauth`: issued by the OAuth flow; then `expiresAt` is the
+ * short access-token lifetime and the refresh token (rotated on use) keeps the connection alive.
+ */
 export const apiTokens = sqliteTable('api_token', {
   id: id(),
   userId: text().notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -40,7 +44,31 @@ export const apiTokens = sqliteTable('api_token', {
   expiresAt: integer({ mode: 'timestamp' }).notNull(),
   revokedAt: integer({ mode: 'timestamp' }),
   createdAt: createdAt(),
+  source: text({ enum: ['manual', 'oauth'] }).notNull().default('manual'),
+  oauthClientId: text(),
+  refreshTokenHash: text().unique(),
+  refreshExpiresAt: integer({ mode: 'timestamp' }),
 }, t => [index('api_token_user_idx').on(t.userId)])
+
+/** OAuth clients registered via Dynamic Client Registration (CIMD clients are not stored). */
+export const oauthClients = sqliteTable('oauth_client', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  redirectUris: text({ mode: 'json' }).$type<string[]>().notNull(),
+  createdAt: createdAt(),
+})
+
+/** Short-lived, single-use authorization codes (PKCE-bound). */
+export const oauthCodes = sqliteTable('oauth_code', {
+  codeHash: text().primaryKey(),
+  clientId: text().notNull(),
+  clientName: text().notNull(),
+  userId: text().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  redirectUri: text().notNull(),
+  codeChallenge: text().notNull(),
+  scope: text().notNull(),
+  expiresAt: integer({ mode: 'timestamp' }).notNull(),
+})
 
 export const images = sqliteTable('image', {
   // Content hash of the processed image; also the file name prefix in the upload dir
