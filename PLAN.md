@@ -1,0 +1,133 @@
+# Quizzle – Project Plan
+
+Interactive live quiz for the classroom. Teachers create quizzes and present them on a projector, students play along on phones or laptops.
+
+## Goals
+
+- Simple to use; modern, clean, but playful design
+- Responsive (projector, laptop, phone)
+- Fast load times on poor school Wi-Fi
+- Privacy-friendly: no student accounts, no third-party requests
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| Framework | Nuxt 4 + Nuxt UI v4 |
+| Backend | Nuxt server (Nitro), no separate backend |
+| Realtime | WebSockets via Nitro (crossws) |
+| Database | SQLite (libSQL) + Drizzle ORM |
+| Live game state | in memory (single instance) |
+| Auth | `nuxt-auth-utils` (sealed session cookie, scrypt hashes) |
+| Images | `sharp` → WebP (1600px projector, 800px phone) |
+| Code highlighting | Shiki (editor/projector only) |
+| MCP | Streamable HTTP at `/mcp`, bearer tokens |
+| Deployment | Docker (1 container + `/data` volume) behind Caddy (automatic HTTPS) |
+
+## Roles
+
+- **Admin** (`isAdmin`): creates teacher accounts (invite link, valid for 7 days), deactivates, resets.
+  First admin is seeded from env (`NUXT_ADMIN_EMAIL`, `NUXT_ADMIN_PASSWORD`). No self-registration.
+- **Teacher**: all features. Sees their own quizzes by default, can optionally show all.
+  Can edit only their own quizzes, others can be duplicated.
+- **Student**: no account, PIN + nickname, reconnect token in `localStorage`.
+
+## Views
+
+- `/` – join (PIN + nickname, or QR code)
+- `/play` – student view (lean, target < 100 kB JS gzipped)
+- `/host/:id` – projector view (keyboard controls)
+- `/quizzes` – quiz list & editor
+- `/admin/users` – user management
+- `/settings` – password, API tokens
+
+## Game flow
+
+```
+LOBBY → QUESTION → LOCKED → REVEAL → SCOREBOARD → … → PODIUM → ENDED
+```
+
+- Reveal on: timer, everyone answered, or manually
+- Server is authoritative (deadline timestamps, scoring)
+- Pause, skip, kick players
+- Up to ~60 players per session
+
+## Question types (all in MVP)
+
+| Type | Input | Scoring |
+|---|---|---|
+| Single choice | tap a tile | correct/incorrect |
+| Multiple choice | several + lock in | partial: (correct − wrong) / #correct, min. 0 |
+| True/false | 2 buttons | correct/incorrect |
+| Ordering | tap items in order, ↑↓ to fix | share of items in the correct position |
+| Estimate | number/slider (min/max/step) | full within tolerance, then linear → 0 |
+
+Optional per question: image, code block (SQL/JS/HTML/…).
+
+## Scoring
+
+- Base points × correctness share × time factor (1.0 → 0.5 linearly over the time limit)
+- Streak bonus from 3 in a row (answer ≥ 50 % correct)
+
+## Team mode (optional, toggled in the lobby)
+
+- 2–8 teams, assignment automatic (balanced) or self-selected, teacher can move players
+- Fun IT team names (editable), team colors
+- Team score = average of its members (fair for uneven team sizes)
+
+## Fun stuff
+
+- Emoji reactions (rate-limited) floating up on the projector
+- Join animation in the lobby, emoji avatars
+- Animated answer distribution, histogram for estimates
+- Scoreboard with rank changes, podium with confetti
+- Sounds on the projector only (mutable)
+- Answer shapes ▲ ◆ ● ■ in addition to colors (color blindness)
+
+## Performance
+
+- Lean student layout, self-hosted fonts and icons, no CDNs
+- Small WebSocket messages, timer computed locally from deadline + clock offset
+- Answers with ack + retry, automatic reconnect
+- Content-hashed images with `Cache-Control: immutable`, preload the next question's image
+
+## MCP server
+
+- `/mcp`, authenticated with personal API tokens (hashed, expiring, revocable)
+- Tools: `list_quizzes`, `get_quiz`, `create_quiz`, `update_quiz`, `add_questions`, `update_question`,
+  `delete_question`, `reorder_questions`, `upload_image`, `duplicate_quiz`, `get_session_results`
+- Resource `quiz://schema`, prompt `create_quiz_for_topic`
+- Quizzes created via MCP are `draft` (🤖) until approved in the editor
+- SSRF protection for image URLs, rate limit, max. 50 questions per call
+- One shared Zod schema for editor, JSON import and MCP
+
+## Data model
+
+```
+user           (id, name, email, passwordHash?, isAdmin, active, createdAt)
+invite         (tokenHash, userId, expiresAt, usedAt)
+api_token      (id, userId, name, prefix, tokenHash, lastUsedAt, expiresAt, revokedAt)
+quiz           (id, authorId, title, description, tags, settings, status, createdVia, updatedAt)
+question       (id, quizId, order, type, text, code?, codeLang?, imageId?, timeLimitSec, points, config, createdVia)
+answer_option  (id, questionId, order, text, isCorrect)
+image          (id, hash, width, height, uploadedBy)
+game_session   (id, quizId, hostId, pin, teamMode, status, startedAt, endedAt)
+game_result    (sessionId, summary)
+```
+
+## Security
+
+- Rate limits on login, PIN join, MCP
+- Cookies `httpOnly`, `secure`, `sameSite`
+- Upload validation + re-encoding
+- Nickname filter, kick
+
+## Phases
+
+1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
+2. **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
+3. **MCP server** – API tokens, tools, draft status
+4. **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect
+5. **UIs** – projector and phone views, reveal, scoreboard, podium
+6. **Team mode & fun stuff**
+7. **Polish** – analytics, load test (~60 bots), deployment docs

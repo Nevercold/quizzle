@@ -1,0 +1,96 @@
+# AGENTS.md
+
+Guide for AI agents (Claude Code, Codex, Cursor, …) and humans working on **Quizzle**, a live quiz for the
+classroom (projector + phones). Overall plan and phases: [`PLAN.md`](./PLAN.md).
+
+## Commands
+
+```bash
+pnpm install          # dependencies (pnpm 12, Node ≥ 24)
+pnpm dev              # dev server on :3000 (needs .env, see .env.example)
+pnpm lint             # ESLint incl. stylistic rules; pnpm lint:fix to auto-fix
+pnpm typecheck        # vue-tsc across all Nuxt tsconfigs
+pnpm test             # Vitest unit tests in test/
+pnpm build            # production build to .output/
+pnpm db:generate --name <name>   # generate a migration from server/db/schema.ts
+```
+
+**`pnpm lint`, `pnpm typecheck` and `pnpm test` must pass before every commit.** CI checks the same, plus that
+migrations match the schema, plus a production build.
+
+## Stack
+
+- **Nuxt 4** (`app/` = client, `server/` = Nitro, `shared/` = both), **Nuxt UI v4** (Tailwind v4)
+- **SQLite via libSQL + Drizzle ORM** (`casing: 'snake_case'`); migrations run automatically on server start
+- **nuxt-auth-utils** for teacher sessions (sealed cookie, `NUXT_APP_SECRET`)
+- **Zod 4** for all validation; schemas in `shared/utils/` (auto-imported on client and server)
+- Planned: WebSockets via Nitro (phase 4), MCP server at `/mcp` (phase 3), `sharp` for images (phase 2)
+
+## Structure
+
+```
+app/
+  pages/            index (student join), login, invite/[token], quizzes/, admin/users, settings
+  layouts/          default (lean: students/login), dashboard (teachers, UDashboardGroup)
+  middleware/       auth, admin (UI convenience only!)
+  utils/            client helpers (auto-imported)
+server/
+  api/              REST endpoints, file routing: name.<method>.ts
+  db/schema.ts      Drizzle schema (single source of truth for tables)
+  db/migrations/    generated SQL migrations (never edit once committed)
+  utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites
+  middleware/       00.db.ts waits for migrations
+shared/utils/       Zod schemas (client + server)
+shared/types/       types (e.g. session user for #auth-utils)
+test/               Vitest unit tests (pure logic, no Nuxt context)
+```
+
+## Conventions
+
+- **Language:** code, comments, docs, commits in **English**. **UI strings and user-facing error messages are
+  German** (target audience: German classrooms); use proper umlauts (ä, ö, ü, ß).
+- **Auth in every teacher endpoint:** first line `await requireTeacher(event)` or `requireAdmin(event)`. This also
+  checks the DB state (deactivated accounts). Client middleware is convenience, not security.
+- **Validation:** `readValidatedBody(event, schema.parse)` with schemas from `shared/utils/schemas.ts`. Use the same
+  schema in the `UForm`.
+- **Errors:** `throw createError({ statusCode, message: '<German text>' })`, **not** `statusMessage`.
+  On the client: `errorMessage(err)` from `app/utils/errors.ts`.
+- **Rate limits** for everything public or brute-forceable: `rateLimit(event, scope, limit, ms)`.
+- **DB access:** `useDb()` + `tables.<name>` with the Drizzle query builder. Never send password/token hashes to the
+  client (`toPublicUser`).
+- **Performance (school Wi-Fi!):** student pages (`/`, later `/play`) use the lean `default` layout, no heavy
+  components (no Shiki, tables, charts). No external CDNs, fonts or icon APIs. Icons only from
+  `@iconify-json/lucide` (bundled locally).
+- **Responsive:** every page must work at 360px. Projector views: large and high-contrast.
+- **Design:** Nuxt UI components first, primary color `violet`, font Outfit. Playful but tidy.
+- **Comments:** only where the *why* isn't obvious.
+- **Deliberate simplifications** are marked: `// Simplification: <limit>, upgrade when <condition>`.
+
+## Database changes
+
+1. Edit `server/db/schema.ts`
+2. `pnpm db:generate --name <short_name>`, then review the SQL (data loss? defaults for existing rows?)
+3. Commit the migration. Never modify committed migrations; create a new one instead.
+
+Details: skill `.claude/skills/db-migration`.
+
+## Security (public repo, internet-facing deployment)
+
+- Never commit secrets (`.env` is ignored; template in `.env.example`).
+- Students have no accounts. Don't store personal data beyond nicknames.
+- Store tokens (invites, later API tokens) only as SHA-256 hashes.
+- Never render user input as HTML (`v-html` only with sanitized content).
+
+## Gotchas
+
+- `vue-tsc` doesn't support TypeScript 7 yet; TypeScript is pinned to 6.x.
+- `$fetch` with dynamic paths to typed Nitro routes can hit "Excessive stack depth" in typecheck. Pass an explicit
+  generic: `$fetch<T>(...)`.
+- libsql's native binary is included in the Nitro bundle explicitly via `nitro.externals.traceInclude`
+  (see `nuxt.config.ts`). Building inside Docker picks the Linux binary.
+- Pages need a single root element (put modals inside `UDashboardPanel`).
+
+## Status
+
+See "Phases" in `PLAN.md`. **Phase 1 (foundation, auth, user management, Docker, CI) is done.**
+Update `PLAN.md` when a phase is completed.

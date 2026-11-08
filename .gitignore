@@ -1,0 +1,31 @@
+# Nuxt
+.output
+.data
+.nuxt
+.nitro
+.cache
+dist
+
+# Dependencies
+node_modules
+
+# Logs
+logs
+*.log
+
+# Lokale Daten (SQLite, Uploads)
+data/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+
+# Claude Code lokale Einstellungen
+.claude/settings.local.json
