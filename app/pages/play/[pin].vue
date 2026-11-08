@@ -189,12 +189,30 @@ const feedback = computed(() => {
         v-if="view.question.code"
         class="text-xs font-mono bg-elevated rounded-lg p-3 overflow-x-auto"
       >{{ view.question.code }}</pre>
-      <img
+      <UModal
         v-if="view.question.imageId"
-        :src="imageUrl(view.question.imageId, 800)"
-        alt=""
-        class="rounded-lg max-h-40 object-contain self-center"
+        fullscreen
+        title="Bild"
       >
+        <button
+          type="button"
+          class="self-center cursor-zoom-in"
+          aria-label="Bild vergrößern"
+        >
+          <img
+            :src="imageUrl(view.question.imageId, 800)"
+            alt=""
+            class="rounded-lg max-h-40 object-contain"
+          >
+        </button>
+        <template #body>
+          <img
+            :src="imageUrl(view.question.imageId, 1600)"
+            alt=""
+            class="w-full h-full object-contain"
+          >
+        </template>
+      </UModal>
 
       <div
         v-if="answered"

@@ -34,8 +34,9 @@ migrations match the schema, plus a production build.
 app/
   pages/            index (student join), play/[pin] (phone), host/[id] (projector), login, invite/[token],
                     quizzes/ (list + [id] editor), admin/users, settings
-  composables/      useGameSocket (reconnecting WebSocket), useCountdown, useStartGame
-  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, quiz/*, play/AnswerInput, host/QuestionView
+  composables/      useGameSocket (reconnecting WebSocket), useCountdown, useStartGame, useCodeHighlight (lazy Shiki)
+  components/       AppLogo, AnswerShape (▲ ◆ ● ■), ApiTokens, quiz/*, play/AnswerInput,
+                    host/* (QuestionView, EstimateChart, Scoreboard, Podium, ResultList)
   layouts/          default (lean: students/login), dashboard (teachers), projector (full screen)
   middleware/       auth, admin (UI convenience only!)
   plugins/          zod-locale (German validation messages), session-expired.client (401 → login)
@@ -108,6 +109,8 @@ Details: skill `.claude/skills/db-migration`.
 - libsql's native binary is included in the Nitro bundle explicitly via `nitro.externals.traceInclude`
   (see `nuxt.config.ts`). Building inside Docker picks the Linux binary.
 - Pages need a single root element (put modals inside `UDashboardPanel`).
+- Flex items inside scroll containers: `min-h-0`/`min-h-full` replace the automatic minimum size, so children get
+  squeezed (cut-off alerts, overflowing QR code). Add `shrink-0` to blocks that must keep their size.
 - Nitro tree-shakes top-level side effects in our own modules. Global setup (e.g. `z.config(...)`) must run from
   a plugin, see `server/plugins/zod-locale.ts` + `app/plugins/zod-locale.ts` (+ `test/setup.ts` for Vitest).
 - Nuxt UI inputs accept `undefined`, not `null`. For nullable schema fields bind
@@ -135,6 +138,6 @@ Details: skill `.claude/skills/db-migration`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phases 1–4 (foundation, editor, MCP, live core) and OAuth for MCP are done.**
-Next: phase 5 (UI polish).
+See "Phases" in `PLAN.md`. **Phases 1–5 (foundation, editor, MCP, live core, UIs) and OAuth for MCP are done.**
+Next: phase 6 (team mode & fun stuff).
 Update `PLAN.md` when a phase is completed.

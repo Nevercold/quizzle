@@ -224,6 +224,50 @@ describe('views', () => {
     expect(game.playerView(b.id)).toMatchObject({ result: { share: 0, points: 0, answered: true } })
   })
 
+  it('reveal host view lists per-player results, players never see them', () => {
+    const a = join('Anna')
+    const b = join('Ben')
+    join('Cem')
+    game.start()
+    expect(game.hostView().results).toBeUndefined()
+    game.submit(a.id, 0, { type: 'single', id: 'a' })
+    game.submit(b.id, 0, { type: 'single', id: 'b' })
+    game.reveal()
+    expect(game.hostView().results!.map(r => [r.nickname, r.share])).toEqual([['Anna', 1], ['Ben', 0], ['Cem', null]])
+    expect(JSON.stringify(game.playerView(a.id))).not.toContain('Ben')
+  })
+
+  it('reports position changes and points of the last question', () => {
+    const a = join('Anna')
+    const b = join('Ben')
+    game.start()
+    time += 10_000
+    game.submit(a.id, 0, { type: 'single', id: 'a' }) // 750 points
+    game.reveal()
+    expect(game.leaderboard().every(e => e.previousRank === undefined)).toBe(true) // no ranking before question 1
+    game.next()
+    game.next() // question 2: Anna 1st (750), Ben 2nd (0)
+    game.submit(b.id, 1, { type: 'order', ids: ['x', 'y', 'z'] }) // 1000 points
+    game.submit(a.id, 1, { type: 'order', ids: ['y', 'z', 'x'] }) // no item in place → 0 points
+    game.reveal()
+    const board = game.leaderboard()
+    const ben = board.find(e => e.nickname === 'Ben')!
+    expect(ben).toMatchObject({ rank: 1, previousRank: 2, gained: 1000 })
+    expect(board.find(e => e.nickname === 'Anna')).toMatchObject({ rank: 2, previousRank: 1, gained: 0 })
+  })
+
+  it('offers the next image for preloading on the scoreboard', () => {
+    game = new Game({ sessionId: 's', pin: '1', quizTitle: 'T', hostToken: 'h', now: () => time, questions: [
+      questions[0]!,
+      { ...questions[0]!, id: 'q9', imageId: 'img123' },
+    ] })
+    join('Anna')
+    game.start()
+    game.reveal()
+    game.next()
+    expect(game.hostView().nextImageId).toBe('img123')
+  })
+
   it('summary contains no nicknames', () => {
     join('Geheimname')
     game.start()

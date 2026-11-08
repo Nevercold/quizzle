@@ -58,6 +58,8 @@ export class Game {
   private readonly kickedTokens = new Set<string>()
   private readonly skipped = new Set<number>()
   private readonly orderShuffles = new Map<number, string[]>()
+  /** Ranks when the current question opened, to show position changes afterwards */
+  private ranksBefore = new Map<string, number>()
 
   // Timing of the current question (server clock)
   private startedAt = 0
@@ -147,6 +149,8 @@ export class Game {
   }
 
   private openQuestion(index: number) {
+    // Before the first question everybody shares rank 1, so there is no meaningful "before" to compare with
+    this.ranksBefore = index === 0 ? new Map() : new Map(this.leaderboard().map(e => [e.id, e.rank]))
     this.phase = 'question'
     this.index = index
     this.startedAt = this.now()
@@ -279,10 +283,16 @@ export class Game {
   leaderboard(limit?: number): LeaderboardEntry[] {
     const sorted = [...this.players.values()].sort((a, b) => b.score - a.score || a.nickname.localeCompare(b.nickname, 'de'))
     const entries: LeaderboardEntry[] = []
+    const booked = this.phase === 'reveal' || this.phase === 'scoreboard' || this.phase === 'podium' || this.phase === 'ended'
     sorted.forEach((p, i) => {
       // Standard competition ranking: equal scores share a rank (1, 1, 3)
       const rank = i > 0 && p.score === sorted[i - 1]!.score ? entries[i - 1]!.rank : i + 1
-      entries.push({ id: p.id, nickname: p.nickname, score: p.score, rank })
+      const entry: LeaderboardEntry = { id: p.id, nickname: p.nickname, score: p.score, rank }
+      if (booked) {
+        entry.previousRank = this.ranksBefore.get(p.id)
+        entry.gained = p.answers.get(this.index)?.points ?? 0
+      }
+      entries.push(entry)
     })
     return limit ? entries.slice(0, limit) : entries
   }
@@ -348,10 +358,16 @@ export class Game {
       view.solution = toSolution(this.current!)
       view.distribution = this.distribution()
       view.isLastQuestion = this.isLastQuestion
+      view.results = [...this.players.values()].map(p => ({
+        id: p.id,
+        nickname: p.nickname,
+        share: p.answers.get(this.index)?.share ?? null,
+      }))
     }
     if (this.phase === 'scoreboard') {
       view.leaderboard = this.leaderboard(10)
       view.isLastQuestion = this.isLastQuestion
+      view.nextImageId = this.questions[this.index + 1]?.imageId ?? null
     }
     if (this.phase === 'podium' || this.phase === 'ended') view.leaderboard = this.leaderboard()
     return view

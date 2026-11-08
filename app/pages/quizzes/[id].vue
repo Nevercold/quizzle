@@ -208,7 +208,7 @@ async function duplicate() {
         :schema="quizSchema"
         :state="state"
         :disabled="readonly"
-        class="flex flex-col lg:flex-row min-h-full"
+        class="shrink-0 flex flex-col lg:flex-row min-h-full"
         @submit="onSubmit"
         @error="onError"
       >

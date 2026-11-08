@@ -179,12 +179,26 @@ game_result    (sessionId, summary)
 - `scripts/simulate-game.mjs` plays a full game with bots (smoke/load test).
 - Projector layout overflows on small windows (long code + many items) → phase 5.
 
+## Implementation notes (phase 5)
+
+- Projector fits the screen (`h-dvh`, fluid `clamp()` font sizes); long content scrolls inside the main area.
+- Code blocks: Shiki (`shiki/core` + JavaScript regex engine, github-dark), lazy-loaded on the projector only;
+  phones show plain monospace. Ligatures are disabled for code (`=>` must stay `=>`).
+- Estimate reveal: histogram (20 bins), the part of each bar within the tolerance band is green (same rule as scoring).
+- Scoreboard animates from the previous order to the new one (FLIP) and shows ↑/↓ and points gained; no position
+  changes after question 1 (everybody was tied before).
+- Podium as 2–1–3 steps; the next question's image is preloaded during the scoreboard.
+- Reveal: button "Wer hatte es richtig?" shows players grouped by right / partly / wrong / no answer. Hidden by
+  default (nobody is exposed unless the teacher chooses to); the data is in the host view only, never sent to players.
+- Phone: tap the question image to open it full screen (1600 px variant).
+- Answer colours darkened for white-text contrast on projectors.
+
 ## Phases
 
 1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
 2. ✅ **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
 3. ✅ **MCP server** – API tokens, tools, draft status
 4. ✅ **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
-5. **UIs** – projector and phone views, reveal, scoreboard, podium
+5. ✅ **UIs** – projector and phone views, reveal, scoreboard, podium
 6. **Team mode & fun stuff**
 7. **Polish** – analytics, load test (~60 bots), deployment docs

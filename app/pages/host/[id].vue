@@ -16,6 +16,16 @@ useHead({ title: () => `${session.value?.quizTitle} · Quizzle` })
 
 const view = ref<HostView | null>(null)
 const answeredCount = ref(0)
+// Per-player results stay hidden until the teacher chooses to show them (nobody is exposed by default)
+const showResults = ref(false)
+watch(() => view.value?.phase, () => (showResults.value = false))
+
+// Preload the next question's image while the scoreboard is shown (no wait when it appears)
+useHead({
+  link: () => view.value?.phase === 'scoreboard' && view.value.nextImageId
+    ? [{ rel: 'preload', as: 'image', href: imageUrl(view.value.nextImageId, 1600) }]
+    : [],
+})
 
 const { status, send } = useGameSocket({
   onOpen: () => send({ t: 'host', sessionId: id, token: session.value!.hostToken }),
@@ -36,7 +46,7 @@ const joinUrl = ref('')
 const qrSvg = ref('')
 onMounted(() => {
   joinUrl.value = `${location.origin}/?pin=${session.value!.pin}`
-  qrSvg.value = renderSVG(joinUrl.value, { border: 1 })
+  qrSvg.value = renderSVG(joinUrl.value, { border: 2 })
 })
 const pinFormatted = computed(() => session.value?.pin.replace(/(\d{3})(\d{3})/, '$1 $2'))
 const joinHost = computed(() => joinUrl.value.replace(/^https?:\/\//, '').replace(/\/\?pin=.*$/, ''))
@@ -84,7 +94,7 @@ async function toggleFullscreen() {
 </script>
 
 <template>
-  <div class="flex-1 flex flex-col p-4 md:p-8 gap-6">
+  <div class="flex-1 min-h-0 flex flex-col p-4 md:p-[3vh] gap-[2vh]">
     <!-- Top bar -->
     <header class="flex items-center gap-4">
       <AppLogo />
@@ -140,9 +150,9 @@ async function toggleFullscreen() {
     <!-- Lobby -->
     <main
       v-else-if="view.phase === 'lobby'"
-      class="flex-1 flex flex-col items-center gap-8"
+      class="flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-8"
     >
-      <div class="flex flex-col md:flex-row items-center gap-8 md:gap-16">
+      <div class="shrink-0 flex flex-col md:flex-row items-center gap-8 md:gap-16">
         <div class="text-center">
           <p class="text-2xl text-muted">
             Geh auf <strong class="text-highlighted">{{ joinHost }}</strong> und gib die PIN ein:
@@ -154,7 +164,7 @@ async function toggleFullscreen() {
         <!-- SVG is generated locally by uqr from our own URL, no user input -->
         <!-- eslint-disable vue/no-v-html -->
         <div
-          class="size-56 md:size-64 bg-white rounded-2xl p-3 shadow-lg [&>svg]:size-full"
+          class="shrink-0 size-56 md:size-64 bg-white rounded-2xl p-2 shadow-lg overflow-hidden [&>svg]:size-full"
           v-html="qrSvg"
         />
         <!-- eslint-enable vue/no-v-html -->
@@ -186,20 +196,20 @@ async function toggleFullscreen() {
     <!-- Question & reveal -->
     <main
       v-else-if="(view.phase === 'question' || view.phase === 'reveal') && view.question"
-      class="flex-1 flex flex-col gap-6 max-w-7xl w-full mx-auto"
+      class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-[2vh] max-w-7xl w-full mx-auto"
     >
-      <div class="flex items-center gap-4 text-xl text-muted">
+      <div class="flex items-center gap-4 text-[clamp(1rem,1.6vw,1.5rem)] text-muted">
         <span>Frage {{ view.question.index + 1 }} / {{ view.question.total }}</span>
         <template v-if="view.phase === 'question'">
           <span class="ml-auto">{{ answeredCount }} / {{ connectedCount }} Antworten</span>
           <span
-            class="grid place-items-center size-20 rounded-full text-4xl font-bold tabular-nums"
+            class="grid place-items-center size-[clamp(3.5rem,6vw,5.5rem)] rounded-full text-[clamp(1.5rem,2.8vw,2.75rem)] font-bold tabular-nums"
             :class="seconds <= 5 && !paused ? 'bg-error text-white' : 'bg-primary text-inverted'"
           >
             <UIcon
               v-if="paused"
               name="i-lucide-pause"
-              class="size-9"
+              class="size-[0.9em]"
             />
             <template v-else>{{ seconds }}</template>
           </span>
@@ -219,28 +229,32 @@ async function toggleFullscreen() {
         :solution="view.solution"
         :distribution="view.distribution"
       />
+      <HostResultList
+        v-if="view.phase === 'reveal' && showResults && view.results"
+        :results="view.results"
+      />
     </main>
 
-    <!-- Scoreboard / podium / ended -->
+    <!-- Scoreboard -->
+    <main
+      v-else-if="view.phase === 'scoreboard'"
+      class="flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-[2vh] max-w-4xl w-full mx-auto"
+    >
+      <h1 class="text-[clamp(2rem,4vw,4rem)] font-bold text-highlighted">
+        Rangliste
+      </h1>
+      <HostScoreboard :entries="view.leaderboard ?? []" />
+    </main>
+
+    <!-- Podium / ended -->
     <main
       v-else
-      class="flex-1 flex flex-col items-center gap-6 max-w-3xl w-full mx-auto"
+      class="flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-[3vh] w-full"
     >
-      <h1 class="text-5xl font-bold text-highlighted">
-        {{ view.phase === 'scoreboard' ? 'Rangliste' : view.phase === 'podium' ? '🏆 Siegertreppchen' : 'Spiel beendet' }}
+      <h1 class="text-[clamp(2rem,4vw,4rem)] font-bold text-highlighted">
+        {{ view.phase === 'podium' ? 'Siegertreppchen' : 'Spiel beendet' }}
       </h1>
-      <ol class="w-full flex flex-col gap-3">
-        <li
-          v-for="e in view.leaderboard?.slice(0, view.phase === 'scoreboard' ? 10 : 20)"
-          :key="e.id"
-          class="flex items-center gap-4 rounded-2xl px-6 py-4 text-2xl md:text-3xl"
-          :class="e.rank === 1 ? 'bg-primary text-inverted' : 'bg-elevated'"
-        >
-          <span class="w-12 font-bold tabular-nums">{{ e.rank }}.</span>
-          <span class="flex-1 font-semibold truncate">{{ e.nickname }}</span>
-          <span class="tabular-nums">{{ e.score.toLocaleString('de-DE') }}</span>
-        </li>
-      </ol>
+      <HostPodium :entries="view.leaderboard ?? []" />
       <UButton
         v-if="view.phase === 'ended'"
         :to="`/quizzes/${session?.quizId}`"
@@ -276,6 +290,16 @@ async function toggleFullscreen() {
           Überspringen
         </UButton>
       </template>
+      <UButton
+        v-if="view.phase === 'reveal'"
+        :icon="showResults ? 'i-lucide-eye-off' : 'i-lucide-users'"
+        color="neutral"
+        variant="outline"
+        size="xl"
+        @click="showResults = !showResults"
+      >
+        {{ showResults ? 'Ergebnisse ausblenden' : 'Wer hatte es richtig?' }}
+      </UButton>
       <UTooltip
         v-if="primary"
         text="Leertaste"

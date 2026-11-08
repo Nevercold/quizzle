@@ -6,15 +6,22 @@
   --font-sans: 'Outfit', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  /* Answer colors (always paired with shapes, see PLAN.md) */
-  --color-answer-1: #ef4444;
-  --color-answer-2: #3b82f6;
-  --color-answer-3: #eab308;
-  --color-answer-4: #22c55e;
+  /* Answer colors (always paired with shapes, see PLAN.md). Dark enough for white text (≥ 3:1). */
+  --color-answer-1: #dc2626;
+  --color-answer-2: #2563eb;
+  --color-answer-3: #d97706;
+  --color-answer-4: #16a34a;
 }
 
 :root {
   --ui-radius: 0.75rem;
+}
+
+/* Show code exactly as typed: no ligatures ("=>" must not turn into an arrow glyph) */
+pre,
+code,
+.font-mono {
+  font-variant-ligatures: none;
 }
 
 /* Subtle, playful background for join/login */

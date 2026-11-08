@@ -72,7 +72,16 @@ export interface Distribution {
   avgShare: number
 }
 
-export interface LeaderboardEntry { id: string, nickname: string, score: number, rank: number }
+export interface LeaderboardEntry {
+  id: string
+  nickname: string
+  score: number
+  rank: number
+  /** Rank before the current question (for ↑2 / ↓1); undefined for new players */
+  previousRank?: number
+  /** Points from the current/last question */
+  gained?: number
+}
 
 // --- server → client ---
 
@@ -97,6 +106,10 @@ export interface HostView {
   distribution?: Distribution
   leaderboard?: LeaderboardEntry[]
   isLastQuestion?: boolean
+  /** Reveal only: per-player correctness of the current question (share 0..1, null = no answer) */
+  results?: { id: string, nickname: string, share: number | null }[]
+  /** Image of the next question, so the projector can preload it during the scoreboard */
+  nextImageId?: string | null
 }
 
 export interface PlayerView {
