@@ -27,6 +27,7 @@
 | 📱 Join via PIN/QR code without an account, automatic reconnect | ✅ |
 | 👥 Optional team mode (automatic or self-chosen teams) | ✅ |
 | 🎉 Emoji reactions, avatars, streak bonus, sounds, confetti | ✅ |
+| 📊 Results per round: which questions were hard for the class (anonymous) | ✅ |
 | 🔎 Makes googling harder: no copying on phones, leaving the page is reported to the teacher | ✅ |
 
 See [`PLAN.md`](./PLAN.md) for the full plan.
@@ -120,7 +121,10 @@ HTTPS is required in both variants: without it, browsers drop the `Secure` login
 **Updates:** `docker compose pull && docker compose up -d` (add `-f docker-compose.standalone.yml` for variant B).
 Database migrations run automatically on startup.
 
-**Backups:** back up the `quiz-data` volume (SQLite file + uploads).
+**Backups:** `docker compose exec app node scripts/backup.mjs` takes a consistent snapshot of the database while
+the app is running.
+
+Sizing, reverse proxy notes, backup/restore, monitoring and troubleshooting: [`docs/deployment.md`](./docs/deployment.md).
 
 ## AI agents (MCP)
 
@@ -176,7 +180,8 @@ pnpm dev               # http://localhost:3000
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm build` | Production build |
 | `pnpm db:generate --name <name>` | Generate a migration after a schema change |
-| `node scripts/simulate-game.mjs` | Play a full game with bots against a running server (see script header) |
+| `node scripts/simulate-game.mjs` | Play a full game with bots against a running server (smoke/load test, see script header) |
+| `node scripts/backup.mjs` | Online backup of the SQLite database |
 
 Conventions, project structure and notes for AI agents: [`AGENTS.md`](./AGENTS.md).
 

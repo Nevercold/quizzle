@@ -78,6 +78,10 @@ export function getGameEntry(sessionId: string) {
   return games.get(sessionId)
 }
 
+export function pinExists(pin: string) {
+  return pins.has(pin)
+}
+
 export function findGameByPin(pin: string) {
   const id = pins.get(pin)
   const entry = id ? games.get(id) : undefined

@@ -160,6 +160,10 @@ async function duplicate() {
           >
             KI-generiert
           </UBadge>
+          <QuizResults
+            :quiz-id="id"
+            :quiz="state"
+          />
           <template v-if="!readonly">
             <USelect
               v-model="state.status"

@@ -1,10 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Question } from '../../shared/utils/quiz'
-import type { GameSummaryQuestion } from '../db/schema'
 import { STREAK_MIN_SHARE, scoreAnswer, streakBonusRate } from '../../shared/utils/scoring'
 import type { Answer } from '../../shared/utils/scoring'
 import { AVATARS, MAX_PLAYERS, REACTION_INTERVAL_MS, TEAM_MAX, TEAM_MIN, TEAM_PRESETS, toPublicQuestion, toSolution } from '../../shared/utils/game'
-import type { Distribution, GamePhase, HostView, LeaderboardEntry, PlayerView, Team, TeamEntry, TeamMode, Timer } from '../../shared/utils/game'
+import type { Distribution, GamePhase, GameSummaryQuestion, HostView, LeaderboardEntry, PlayerView, Team, TeamEntry, TeamMode, Timer } from '../../shared/utils/game'
 
 // Server-authoritative game state machine. Pure logic: no sockets, no DB, injectable clock/random,
 // so it can be unit-tested. The registry (registry.ts) owns timers and transport.

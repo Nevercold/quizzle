@@ -2,6 +2,7 @@ import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { CODE_LANGUAGES, CREATED_VIA, QUESTION_TYPES, QUIZ_STATUSES } from '../../shared/utils/quiz'
 import type { z } from 'zod'
 import type { estimateConfigSchema } from '../../shared/utils/quiz'
+import type { GameSummaryQuestion } from '../../shared/utils/game'
 
 type EstimateConfig = z.output<typeof estimateConfigSchema>
 
@@ -120,19 +121,6 @@ export const answerOptions = sqliteTable('answer_option', {
   text: text().notNull(),
   isCorrect: integer({ mode: 'boolean' }).notNull().default(false),
 }, t => [index('answer_option_question_idx').on(t.questionId, t.position)])
-
-/** Per-question statistics of a finished game (anonymous, no nicknames). */
-export interface GameSummaryQuestion {
-  index: number
-  questionId: string | undefined
-  type: (typeof QUESTION_TYPES)[number]
-  text: string
-  skipped: boolean
-  answered: number
-  avgShare: number
-  fullyCorrect: number
-  counts?: Record<string, number>
-}
 
 /** A played round. The live state lives in memory; this row keeps the anonymous result. */
 export const gameSessions = sqliteTable('game_session', {

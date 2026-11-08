@@ -1,4 +1,4 @@
-import { handleClose, handleMessage } from '../game/registry'
+import { handleClose, handleMessage, pinExists } from '../game/registry'
 
 // Live game WebSocket for projector (host) and players. Protocol: shared/utils/game.ts
 const MAX_MESSAGE_BYTES = 4096
@@ -34,11 +34,16 @@ export default defineWebSocketHandler({
       return
     }
 
-    // Joining is limited per client address: a whole class shares one school IP, so the limit is generous,
-    // but guessing PINs stays impractical
-    if ((parsed.data.t === 'join' || parsed.data.t === 'rejoin') && !hitRateLimit(`ws-join:${clientKey(peer)}`, 200, 60_000)) {
-      peer.send(JSON.stringify({ t: 'error', code: 'invalid', message: 'Zu viele Versuche. Bitte kurz warten.' }))
-      return
+    // Joining: a whole school may share one IP, so only wrong PINs count towards the guessing limit
+    // (rejoins carry an unguessable token and are not counted); a coarse flood limit covers the rest
+    const msg = parsed.data
+    if (msg.t === 'join' || msg.t === 'rejoin') {
+      const ip = clientKey(peer)
+      if (!hitRateLimit(`ws-join:${ip}`, 2000, 60_000) || (msg.t === 'join' && pinGuessBlocked(ip))) {
+        peer.send(JSON.stringify({ t: 'error', code: 'invalid', message: 'Zu viele Versuche. Bitte kurz warten.' }))
+        return
+      }
+      if (msg.t === 'join' && !pinExists(msg.pin)) countPinMiss(ip)
     }
 
     handleMessage(peer, parsed.data)

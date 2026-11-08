@@ -60,7 +60,9 @@ server/
   plugins/          db (migrations), zod-locale, session-check (re-validates the session against the DB)
 shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (auth/users),
                     scoring.ts (answers + points, pure), game.ts (WebSocket protocol, views), images.ts, zod-locale.ts
-scripts/            generate-icons.mjs, simulate-game.mjs (bots play a full game: smoke/load test)
+scripts/            generate-icons.mjs, simulate-game.mjs (bots play a full game: smoke/load test),
+                    backup.mjs (online SQLite backup, shipped in the Docker image)
+docs/               deployment.md (sizing, proxy, updates, backup/restore, troubleshooting)
 public/             favicon.svg (source) + generated PNG icons (node scripts/generate-icons.mjs)
 shared/types/       types (e.g. session user for #auth-utils)
 test/               Vitest unit tests (pure logic, no Nuxt context)
@@ -76,7 +78,8 @@ test/               Vitest unit tests (pure logic, no Nuxt context)
   schema in the `UForm`.
 - **Errors:** `throw createError({ statusCode, message: '<German text>' })`, **not** `statusMessage`.
   On the client: `errorMessage(err)` from `app/utils/errors.ts`.
-- **Rate limits** for everything public or brute-forceable: `rateLimit(event, scope, limit, ms)`.
+- **Rate limits** for everything public or brute-forceable: `rateLimit(event, scope, limit, ms)`. Remember that a
+  whole school shares one IP: limit failures (e.g. wrong PINs: `countPinMiss`), not normal use.
 - **DB access:** `useDb()` + `tables.<name>` with the Drizzle query builder. Never send password/token hashes to the
   client (`toPublicUser`).
 - **Performance (school Wi-Fi!):** student pages (`/`, later `/play`) use the lean `default` layout, no heavy
@@ -141,6 +144,6 @@ Details: skill `.claude/skills/db-migration`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phases 1–6 (foundation, editor, MCP, live core, UIs, teams & fun) and OAuth for MCP
-are done.** Next: phase 7 (analytics, load test, deployment docs).
+See "Phases" in `PLAN.md`. **All phases 1–7 and OAuth for MCP are done.** New work: ask the user
+for priorities; keep `PLAN.md` implementation notes up to date.
 Update `PLAN.md` when a phase is completed.

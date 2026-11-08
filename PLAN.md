@@ -210,6 +210,19 @@ game_result    (sessionId, summary)
   The teacher sees the names only after clicking a small button in the reveal, because the projector is public.
   Not detected: second devices, photos of the projector.
 
+## Implementation notes (phase 7)
+
+- Results: "Auswertung" in the quiz editor shows the teacher's own finished rounds of that quiz (anonymous stored
+  statistics: average correctness, fully correct, answer distribution, the weakest questions below 70 %).
+  Rounds of other teachers stay private, even for shared quizzes. API: `GET /api/quizzes/:id/sessions`.
+- Load test (production build, laptop): 4 parallel games × 60 bots → no errors, peak ~190 MB RSS, ~15 % CPU,
+  max ack latency < 70 ms. One game × 60 bots: max ack latency 8 ms.
+- Found by the load test: the per-IP join limit (200/min) blocked a fourth class behind the same IP. Now only
+  wrong PINs count (200 per 10 min and IP, then joining is blocked for that IP); successful joins/rejoins only
+  have a coarse flood limit. Same for the PIN check `GET /api/play/:pin`.
+- Deployment docs in `docs/deployment.md`; `scripts/backup.mjs` (in the image) makes consistent online backups
+  via `node:sqlite`.
+
 ## Phases
 
 1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
@@ -218,4 +231,4 @@ game_result    (sessionId, summary)
 4. ✅ **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
 5. ✅ **UIs** – projector and phone views, reveal, scoreboard, podium
 6. ✅ **Team mode & fun stuff**
-7. **Polish** – analytics, load test (~60 bots), deployment docs
+7. ✅ **Polish** – analytics, load test (~60 bots), deployment docs

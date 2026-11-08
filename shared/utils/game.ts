@@ -108,6 +108,31 @@ export interface Distribution {
   avgShare: number
 }
 
+/** Anonymous statistics of one question of a played round (stored when the game ends, no nicknames) */
+export interface GameSummaryQuestion {
+  index: number
+  questionId: string | undefined
+  type: QuestionType
+  text: string
+  skipped: boolean
+  answered: number
+  /** Average correctness 0..1 of those who answered */
+  avgShare: number
+  /** Share 0..1 of fully correct answers among those who answered */
+  fullyCorrect: number
+  /** single/multiple: picks per option id; truefalse: 'true'/'false' */
+  counts?: Record<string, number>
+}
+
+/** A finished round of a quiz (GET /api/quizzes/:id/sessions) */
+export interface RoundResult {
+  id: string
+  startedAt: string
+  endedAt: string | null
+  playerCount: number
+  questions: GameSummaryQuestion[]
+}
+
 export interface Team { id: string, name: string, color: string }
 
 export interface TeamEntry extends Team {

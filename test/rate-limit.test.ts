@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.stubGlobal('getRequestIP', () => '127.0.0.1')
 vi.stubGlobal('createError', (e: unknown) => e)
 
-const { hitRateLimit } = await import('../server/utils/rate-limit')
+const { hitRateLimit, underRateLimit } = await import('../server/utils/rate-limit')
 
 describe('hitRateLimit', () => {
   it('allows hits up to the limit and blocks afterwards', () => {
@@ -19,6 +19,16 @@ describe('hitRateLimit', () => {
     hitRateLimit('b', 1, 1000, now)
     expect(hitRateLimit('b', 1, 1000, now + 10)).toBe(false)
     expect(hitRateLimit('b', 1, 1000, now + 1001)).toBe(true)
+  })
+
+  it('underRateLimit checks without counting', () => {
+    const now = 4_000_000
+    expect(underRateLimit('e', 2, now)).toBe(true)
+    hitRateLimit('e', 2, 1000, now)
+    expect(underRateLimit('e', 2, now)).toBe(true)
+    hitRateLimit('e', 2, 1000, now)
+    expect(underRateLimit('e', 2, now)).toBe(false)
+    expect(underRateLimit('e', 2, now + 1000)).toBe(true)
   })
 
   it('keeps keys separate', () => {

@@ -22,6 +22,24 @@ export function hitRateLimit(key: string, limit: number, windowMs: number, now =
   return bucket.count <= limit
 }
 
+/** True while `key` is still below `limit` in the current window. Doesn't count a hit. */
+export function underRateLimit(key: string, limit: number, now = Date.now()): boolean {
+  const bucket = buckets.get(key)
+  return !bucket || bucket.resetAt <= now || bucket.count < limit
+}
+
+/**
+ * PIN guessing protection: only wrong PINs count, so a whole school behind one IP can join any number of games.
+ * Trade-off: once exceeded, the IP is blocked for joining, i.e. the whole school. Most students join via QR code
+ * (no typos), so 200 misses per 10 min should not be reached by a school, while scanning ~900k PINs stays slow.
+ * Simplification: per-IP in memory; tighten (or add a global limit) if PIN guessing becomes a problem.
+ */
+export const PIN_MISS_LIMIT = 200
+export const PIN_MISS_WINDOW_MS = 10 * 60 * 1000
+const pinMissKey = (ip: string) => `pin-miss:${ip}`
+export const pinGuessBlocked = (ip: string) => !underRateLimit(pinMissKey(ip), PIN_MISS_LIMIT)
+export const countPinMiss = (ip: string) => hitRateLimit(pinMissKey(ip), PIN_MISS_LIMIT, PIN_MISS_WINDOW_MS)
+
 export function clientIp(event: H3Event): string {
   return getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
 }
