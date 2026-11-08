@@ -7,6 +7,7 @@ services:
     env_file: .env
     environment:
       NUXT_DATABASE_URL: file:/data/quiz.db
+      NUXT_UPLOAD_DIR: /data/uploads
     volumes:
       - quiz-data:/data
 

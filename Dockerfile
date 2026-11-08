@@ -15,7 +15,8 @@ WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
-    NUXT_DATABASE_URL=file:/data/quiz.db
+    NUXT_DATABASE_URL=file:/data/quiz.db \
+    NUXT_UPLOAD_DIR=/data/uploads
 
 COPY --from=build /app/.output ./.output
 COPY --from=build /app/server/db/migrations ./server/db/migrations

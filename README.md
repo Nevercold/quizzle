@@ -1,6 +1,8 @@
 <div align="center">
 
-# ❓ Quizzle
+<img src="public/favicon.svg" width="96" height="96" alt="">
+
+# Quizzle
 
 **Live quizzes for the classroom.** The teacher shows questions on the projector, the class plays along on their phones or laptops.
 
@@ -18,7 +20,8 @@
 |---|---|
 | 👩‍🏫 Teacher accounts with admin role and invite links (no open registration) | ✅ |
 | 🐳 Docker image + Caddy (automatic HTTPS) | ✅ |
-| 📝 Quiz editor: single/multiple choice, true/false, ordering, estimates, code blocks, images | 🚧 |
+| 📝 Quiz editor: single/multiple choice, true/false, ordering, estimates, code blocks, images | ✅ |
+| 📦 JSON import/export, duplicating quizzes of colleagues | ✅ |
 | 🤖 MCP server: AI agents can draft quizzes | 🚧 |
 | 📺 Projector view with timer, reveal, scoreboard & podium | 🚧 |
 | 📱 Join via PIN/QR code without an account, automatic reconnect | 🚧 |

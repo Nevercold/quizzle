@@ -1,4 +1,9 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { CODE_LANGUAGES, CREATED_VIA, QUESTION_TYPES, QUIZ_STATUSES } from '../../shared/utils/quiz'
+import type { z } from 'zod'
+import type { estimateConfigSchema } from '../../shared/utils/quiz'
+
+type EstimateConfig = z.output<typeof estimateConfigSchema>
 
 const id = () => text().primaryKey().$defaultFn(() => crypto.randomUUID())
 const createdAt = () => integer({ mode: 'timestamp' }).notNull().$defaultFn(() => new Date())
@@ -23,4 +28,58 @@ export const invites = sqliteTable('invite', {
   createdAt: createdAt(),
 })
 
+export const images = sqliteTable('image', {
+  // Content hash of the processed image; also the file name prefix in the upload dir
+  id: text().primaryKey(),
+  width: integer().notNull(),
+  height: integer().notNull(),
+  uploadedBy: text().notNull().references(() => users.id),
+  createdAt: createdAt(),
+})
+
+export const quizzes = sqliteTable('quiz', {
+  id: id(),
+  authorId: text().notNull().references(() => users.id),
+  title: text().notNull(),
+  description: text(),
+  tags: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+  status: text({ enum: QUIZ_STATUSES }).notNull().default('ready'),
+  createdVia: text({ enum: CREATED_VIA }).notNull().default('editor'),
+  createdAt: createdAt(),
+  updatedAt: integer({ mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+}, t => [index('quiz_author_idx').on(t.authorId)])
+
+/** Type-specific settings that don't fit into answer options. */
+export type QuestionConfig
+  = | { correct: boolean } // truefalse
+    | EstimateConfig // estimate
+    | null
+
+export const questions = sqliteTable('question', {
+  id: id(),
+  quizId: text().notNull().references(() => quizzes.id, { onDelete: 'cascade' }),
+  position: integer().notNull(),
+  type: text({ enum: QUESTION_TYPES }).notNull(),
+  text: text().notNull(),
+  code: text(),
+  codeLang: text({ enum: CODE_LANGUAGES }),
+  imageId: text().references(() => images.id, { onDelete: 'set null' }),
+  timeLimitSec: integer().notNull(),
+  points: integer().notNull(),
+  config: text({ mode: 'json' }).$type<QuestionConfig>(),
+  createdVia: text({ enum: CREATED_VIA }).notNull().default('editor'),
+}, t => [index('question_quiz_idx').on(t.quizId, t.position)])
+
+/** Choice answers (single/multiple) and ordering items (position = correct order). */
+export const answerOptions = sqliteTable('answer_option', {
+  id: id(),
+  questionId: text().notNull().references(() => questions.id, { onDelete: 'cascade' }),
+  position: integer().notNull(),
+  text: text().notNull(),
+  isCorrect: integer({ mode: 'boolean' }).notNull().default(false),
+}, t => [index('answer_option_question_idx').on(t.questionId, t.position)])
+
 export type User = typeof users.$inferSelect
+export type QuizRow = typeof quizzes.$inferSelect
+export type QuestionRow = typeof questions.$inferSelect
+export type AnswerOptionRow = typeof answerOptions.$inferSelect

@@ -25,6 +25,12 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'de' },
       title: 'Quizzle',
       meta: [{ name: 'theme-color', content: '#7c3aed' }],
+      // Generated from public/favicon.svg via scripts/generate-icons.mjs
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ],
     },
   },
   css: ['~/assets/css/main.css'],
@@ -32,6 +38,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Override via NUXT_DATABASE_URL, NUXT_ADMIN_EMAIL, ...
     databaseUrl: 'file:./data/quiz.db',
+    uploadDir: './data/uploads',
     adminEmail: '',
     adminPassword: '',
     adminName: 'Admin',

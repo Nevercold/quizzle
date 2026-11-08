@@ -122,10 +122,24 @@ game_result    (sessionId, summary)
 - Upload validation + re-encoding
 - Nickname filter, kick
 
+## Implementation notes (phase 2)
+
+- Choice questions have 2–4 answers (one per answer shape), ordering questions 2–6 items.
+- Question text is plain text; code goes into the separate code block (language picked from a fixed list).
+- One optional image per question, re-encoded to WebP (1600/800px), served from `/images/<hash>-<size>.webp`
+  with immutable caching. Images are public (students need them) but addressed by unguessable content hashes.
+  SVG uploads are rejected.
+- Teachers see their own quizzes by default; "Alle Quizze anzeigen" shows everyone's. Other teachers' quizzes open
+  read-only with a "Duplizieren" action.
+- JSON export (`format: "quizzle", version: 1`) contains no ids and **no images**. Imports are created with
+  `createdVia: "import"`.
+- Defaults for new questions: 20 seconds, 1000 points.
+- Open for phase 4: how the estimate score falls off outside the tolerance ("linear → 0" needs an end point).
+
 ## Phases
 
 1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
-2. **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
+2. ✅ **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
 3. **MCP server** – API tokens, tools, draft status
 4. **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect
 5. **UIs** – projector and phone views, reveal, scoreboard, podium

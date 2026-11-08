@@ -32,11 +32,7 @@ const userMenu: DropdownMenuItem[][] = [
           to="/quizzes"
           class="px-1"
         >
-          <AppLogo v-if="!collapsed" />
-          <span
-            v-else
-            class="font-bold text-primary text-xl"
-          >?</span>
+          <AppLogo :icon-only="collapsed" />
         </NuxtLink>
       </template>
 

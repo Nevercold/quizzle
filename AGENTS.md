@@ -30,17 +30,24 @@ migrations match the schema, plus a production build.
 
 ```
 app/
-  pages/            index (student join), login, invite/[token], quizzes/, admin/users, settings
+  pages/            index (student join), login, invite/[token], quizzes/ (list + [id] editor), admin/users, settings
+  components/       AppLogo, AnswerShape (▲ ◆ ● ■), quiz/QuestionEditor, quiz/ImageField
   layouts/          default (lean: students/login), dashboard (teachers, UDashboardGroup)
   middleware/       auth, admin (UI convenience only!)
+  plugins/          zod-locale (German validation messages)
   utils/            client helpers (auto-imported)
 server/
   api/              REST endpoints, file routing: name.<method>.ts
   db/schema.ts      Drizzle schema (single source of truth for tables)
   db/migrations/    generated SQL migrations (never edit once committed)
-  utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites
+  routes/images/    public image files (content-hashed, immutable cache)
+  utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites,
+                    quizzes (load/save, ownership), quiz-mapper (pure row ↔ schema), images (sharp)
   middleware/       00.db.ts waits for migrations
-shared/utils/       Zod schemas (client + server)
+  plugins/          db (migrations), zod-locale
+shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (auth/users),
+                    images.ts (URLs), zod-locale.ts
+public/             favicon.svg (source) + generated PNG icons (node scripts/generate-icons.mjs)
 shared/types/       types (e.g. session user for #auth-utils)
 test/               Vitest unit tests (pure logic, no Nuxt context)
 ```
@@ -89,8 +96,17 @@ Details: skill `.claude/skills/db-migration`.
 - libsql's native binary is included in the Nitro bundle explicitly via `nitro.externals.traceInclude`
   (see `nuxt.config.ts`). Building inside Docker picks the Linux binary.
 - Pages need a single root element (put modals inside `UDashboardPanel`).
+- Nitro tree-shakes top-level side effects in our own modules. Global setup (e.g. `z.config(...)`) must run from
+  a plugin, see `server/plugins/zod-locale.ts` + `app/plugins/zod-locale.ts` (+ `test/setup.ts` for Vitest).
+- Nuxt UI inputs accept `undefined`, not `null`. For nullable schema fields bind
+  `:model-value="x ?? undefined"` + `@update:model-value`.
+- `UDashboardToolbar`: content goes into `#left`/`#right`; the default slot replaces both.
+- Quiz saves replace all questions; existing question/option ids are kept only if they already belonged to that
+  quiz (`replaceQuestions`), and kept questions keep their `createdVia`.
+- Changing the logo: edit `public/favicon.svg` **and** `app/components/AppLogo.vue`, then run
+  `node scripts/generate-icons.mjs`.
 
 ## Status
 
-See "Phases" in `PLAN.md`. **Phase 1 (foundation, auth, user management, Docker, CI) is done.**
+See "Phases" in `PLAN.md`. **Phases 1 (foundation) and 2 (quiz editor) are done.** Next: phase 3 (MCP server).
 Update `PLAN.md` when a phase is completed.
