@@ -266,7 +266,7 @@ const feedback = computed(() => {
         :color="seconds <= 5 ? 'error' : 'primary'"
       />
 
-      <h1 class="text-xl font-semibold leading-snug">
+      <h1 class="text-xl font-semibold leading-snug hyphens-auto [overflow-wrap:anywhere]">
         {{ view.question.text }}
       </h1>
       <pre

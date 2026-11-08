@@ -8,6 +8,14 @@ const emit = defineEmits<{ submit: [answer: Answer] }>()
 
 const options = computed(() => props.question.options ?? [])
 
+// Two tiles side by side leave ~90 px for text on a phone: long answers or long words ("unterscheidbares")
+// get one tile per row instead
+const LONG_TEXT = 40
+const LONG_WORD = 13
+const grid = computed(() => options.value.some(o => o.text.length > LONG_TEXT || o.text.split(/\s+/).some(w => w.length > LONG_WORD))
+  ? 'grid grid-cols-1 gap-3'
+  : 'grid grid-cols-1 min-[380px]:grid-cols-2 gap-3')
+
 // multiple choice
 const selected = ref<string[]>([])
 function toggle(id: string) {
@@ -41,7 +49,7 @@ function nudge(direction: 1 | -1) {
   <!-- Single choice: tap = submit -->
   <div
     v-if="question.type === 'single'"
-    class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3"
+    :class="grid"
   >
     <button
       v-for="(o, i) in options"
@@ -54,10 +62,10 @@ function nudge(direction: 1 | -1) {
     >
       <AnswerShape
         :index="i"
-        size="md"
-        class="bg-black/15"
+        size="sm"
+        class="bg-black/15 shrink-0"
       />
-      <span>{{ o.text }}</span>
+      <span class="answer-text">{{ o.text }}</span>
     </button>
   </div>
 
@@ -69,7 +77,7 @@ function nudge(direction: 1 | -1) {
     <p class="text-sm text-muted text-center">
       Mehrere Antworten möglich
     </p>
-    <div class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
+    <div :class="grid">
       <button
         v-for="(o, i) in options"
         :key="o.id"
@@ -83,14 +91,14 @@ function nudge(direction: 1 | -1) {
       >
         <AnswerShape
           :index="i"
-          size="md"
-          class="bg-black/15"
+          size="sm"
+          class="bg-black/15 shrink-0"
         />
-        <span>{{ o.text }}</span>
+        <span class="answer-text">{{ o.text }}</span>
         <UIcon
           v-if="selected.includes(o.id)"
           name="i-lucide-check"
-          class="size-6 ml-auto"
+          class="size-6 ml-auto shrink-0"
         />
       </button>
     </div>
@@ -139,7 +147,7 @@ function nudge(direction: 1 | -1) {
       :key="o.id"
       type="button"
       :disabled="disabled"
-      class="flex items-center gap-3 rounded-xl border-2 p-4 text-left text-lg font-medium transition"
+      class="answer-text flex items-center gap-3 rounded-xl border-2 p-4 text-left text-lg font-medium transition"
       :class="order.includes(o.id) ? 'border-primary bg-primary/10' : 'border-default bg-elevated'"
       @click="tapOrder(o.id)"
     >
@@ -224,16 +232,23 @@ function nudge(direction: 1 | -1) {
 .answer-tile {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.625rem;
   min-height: 5.5rem;
-  padding: 1rem;
+  padding: 0.875rem;
   border-radius: 1rem;
   color: white;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
+  line-height: 1.3;
   font-weight: 600;
   text-align: left;
   box-shadow: 0 4px 0 rgb(0 0 0 / 0.2);
   transition: transform 80ms, opacity 150ms;
+}
+/* Never overflow the tile: hyphenate (German, <html lang="de">), break as a last resort */
+.answer-text {
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .answer-tile:active:not(:disabled) {
   transform: translateY(2px);
