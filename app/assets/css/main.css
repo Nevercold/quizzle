@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme static {
+  /* Downloaded by @nuxt/fonts at build time and self-hosted */
+  --font-sans: 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Answer colors (always paired with shapes, see PLAN.md) */
+  --color-answer-1: #ef4444;
+  --color-answer-2: #3b82f6;
+  --color-answer-3: #eab308;
+  --color-answer-4: #22c55e;
+}
+
+:root {
+  --ui-radius: 0.75rem;
+}
+
+/* Subtle, playful background for join/login */
+.bg-playful {
+  background:
+    radial-gradient(60rem 40rem at 10% -10%, color-mix(in oklab, var(--ui-primary) 18%, transparent), transparent 60%),
+    radial-gradient(50rem 35rem at 110% 110%, color-mix(in oklab, var(--color-answer-3) 16%, transparent), transparent 60%),
+    var(--ui-bg);
+}
