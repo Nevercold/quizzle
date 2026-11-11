@@ -50,7 +50,9 @@ const joinUrl = ref('')
 const qrSvg = ref('')
 onMounted(() => {
   joinUrl.value = `${location.origin}/?pin=${session.value!.pin}`
-  qrSvg.value = renderSVG(joinUrl.value, { border: 2 })
+  // border 4 = the quiet zone the QR spec asks for: scanners need it, and the rounded corners of the box
+  // stay clear of the finder patterns. crispEdges: no anti-aliased seams between modules when scaled.
+  qrSvg.value = renderSVG(joinUrl.value, { border: 4 }).replace('<svg ', '<svg shape-rendering="crispEdges" ')
 })
 const pinFormatted = computed(() => session.value?.pin.replace(/(\d{3})(\d{3})/, '$1 $2'))
 const joinHost = computed(() => joinUrl.value.replace(/^https?:\/\//, '').replace(/\/\?pin=.*$/, ''))
@@ -195,7 +197,7 @@ async function toggleFullscreen() {
         <!-- SVG is generated locally by uqr from our own URL, no user input -->
         <!-- eslint-disable vue/no-v-html -->
         <div
-          class="shrink-0 size-56 md:size-64 bg-white rounded-2xl p-2 shadow-lg overflow-hidden [&>svg]:size-full"
+          class="shrink-0 size-56 md:size-64 bg-white rounded-xl shadow-lg overflow-hidden [&>svg]:size-full"
           v-html="qrSvg"
         />
         <!-- eslint-enable vue/no-v-html -->
