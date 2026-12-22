@@ -13,6 +13,8 @@ const claimsSchema = z.object({
   email_verified: z.unknown(),
   name: z.string().trim().optional(),
   preferred_username: z.string().trim().optional(),
+  // Optional extra: an unusable picture must not block the login. Short, because it is part of the session cookie
+  picture: z.url({ protocol: /^https?$/ }).max(300).optional().catch(undefined),
   // Anything but a list of strings means "no groups", never admin
   groups: z.array(z.string()).catch([]),
 })
@@ -22,6 +24,7 @@ export interface OidcIdentity {
   email: string
   emailVerified: boolean
   name: string
+  picture: string | null
   isAdmin: boolean
 }
 
@@ -35,6 +38,7 @@ export function parseOidcClaims(raw: unknown): OidcIdentity | null {
     email: c.email,
     emailVerified: c.email_verified === true,
     name: (c.name || c.preferred_username || c.email).slice(0, 100),
+    picture: c.picture ?? null,
     isAdmin: c.groups.includes(OIDC_ADMIN_GROUP),
   }
 }

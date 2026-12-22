@@ -16,6 +16,8 @@ export const users = sqliteTable('user', {
   email: text().notNull(),
   // `sub` of the OpenID provider; null for old accounts that haven't signed in via OpenID yet
   oidcSubject: text().unique(),
+  // Profile picture URL at the OpenID provider
+  picture: text(),
   isAdmin: integer({ mode: 'boolean' }).notNull().default(false),
   active: integer({ mode: 'boolean' }).notNull().default(true),
   createdAt: createdAt(),

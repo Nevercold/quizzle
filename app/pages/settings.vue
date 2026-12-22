@@ -22,6 +22,11 @@ const { user } = useUserSession()
           description="Diese Angaben kommen aus deinem Login-Konto und werden bei jeder Anmeldung übernommen."
           variant="subtle"
         >
+          <UAvatar
+            :src="user?.picture ?? undefined"
+            :alt="user?.name"
+            size="3xl"
+          />
           <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
             <dt class="text-muted">
               Name

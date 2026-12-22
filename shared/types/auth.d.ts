@@ -3,6 +3,7 @@ declare module '#auth-utils' {
     id: string
     name: string
     email: string
+    picture: string | null
     isAdmin: boolean
   }
 

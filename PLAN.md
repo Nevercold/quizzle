@@ -105,7 +105,7 @@ Optional per question: image, code block (SQL/JS/HTML/…).
 ## Data model
 
 ```
-user           (id, name, email, oidcSubject?, isAdmin, active, createdAt)
+user           (id, name, email, oidcSubject?, picture?, isAdmin, active, createdAt)
 api_token      (id, userId, name, prefix, tokenHash, lastUsedAt, expiresAt, revokedAt)
 quiz           (id, authorId, title, description, tags, settings, status, createdVia, updatedAt)
 question       (id, quizId, order, type, text, code?, codeLang?, imageId?, timeLimitSec, points, config, createdVia)
@@ -226,12 +226,14 @@ game_result    (sessionId, summary)
 
 - Replaces email/password login, invite links and the admin seed completely. One route `/auth/oidc` for start and
   callback (state, PKCE, nonce from `nuxt-auth-utils`), pure claim rules in `server/oidc/core.ts`.
-- Identity is the `sub` claim (`user.oidcSubject`). Name, email and admin role (group `admin` in the claim `groups`)
-  are overwritten at every login, so they can't be edited in Quizzle.
+- Identity is the `sub` claim (`user.oidcSubject`). Name, email, picture and admin role (group `admin` in the claim
+  `groups`) are overwritten at every login, so they can't be edited in Quizzle.
 - Accounts from the password era are linked once by email, only if `email_verified` is true. Sessions of accounts
   that aren't linked yet are invalid; their API tokens keep working.
 - Logout also ends the provider session (RP-initiated logout). The ID token needed for that is kept in the
   encrypted session cookie (`secure`, never sent to the client). Provider unreachable → local logout only.
+- Profile pictures (claim `picture`) are loaded by the teacher's browser directly from the provider, initials as
+  fallback. Teacher pages only, never on student or projector pages.
 - Not implemented: role sync between logins, back-channel logout.
 
 ## Phases

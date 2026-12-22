@@ -4,6 +4,7 @@ import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 definePageMeta({ layout: 'dashboard', middleware: 'admin' })
 useHead({ title: 'Benutzer · Quizzle' })
 
+const UAvatar = resolveComponent('UAvatar')
 const UBadge = resolveComponent('UBadge')
 const UButton = resolveComponent('UButton')
 const UDropdownMenu = resolveComponent('UDropdownMenu')
@@ -44,9 +45,12 @@ const columns: TableColumn<Row>[] = [
   {
     accessorKey: 'name',
     header: 'Name',
-    cell: ({ row }) => h('div', { class: 'flex flex-col' }, [
-      h('span', { class: 'font-medium text-highlighted' }, row.original.name),
-      h('span', { class: 'text-muted text-xs' }, row.original.email),
+    cell: ({ row }) => h('div', { class: 'flex items-center gap-3' }, [
+      h(UAvatar, { src: row.original.picture ?? undefined, alt: row.original.name }),
+      h('div', { class: 'flex flex-col' }, [
+        h('span', { class: 'font-medium text-highlighted' }, row.original.name),
+        h('span', { class: 'text-muted text-xs' }, row.original.email),
+      ]),
     ]),
   },
   {

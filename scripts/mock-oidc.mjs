@@ -5,7 +5,7 @@
 //   → NUXT_OAUTH_OIDC_OPENID_CONFIG=http://localhost:3999/.well-known/openid-configuration
 //     NUXT_OAUTH_OIDC_CLIENT_ID and _SECRET: any value
 //
-// Env: PORT (3999), EMAIL, SUB (defaults to EMAIL), NAME, OIDC_GROUPS (comma-separated, default "admin"), UNVERIFIED=1
+// Env: PORT (3999), EMAIL, SUB (defaults to EMAIL), NAME, PICTURE, OIDC_GROUPS (comma-separated, default "admin"), UNVERIFIED=1
 
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -18,6 +18,7 @@ const { groups, ...profile } = {
   email: EMAIL,
   email_verified: !process.env.UNVERIFIED,
   name: process.env.NAME ?? 'Test Admin',
+  picture: process.env.PICTURE ?? `${issuer}/picture.svg`,
   groups: (process.env.OIDC_GROUPS ?? 'admin').split(',').filter(Boolean),
 }
 
@@ -41,6 +42,9 @@ createServer(async (req, res) => {
         userinfo_endpoint: `${issuer}/userinfo`,
         end_session_endpoint: `${issuer}/end-session`,
       })
+    case '/picture.svg':
+      res.writeHead(200, { 'content-type': 'image/svg+xml' })
+      return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path fill="#f59e0b" d="M0 0h10v10H0z"/><circle cx="5" cy="4" r="2" fill="#fff"/><circle cx="5" cy="10" r="3.5" fill="#fff"/></svg>')
     case '/end-session': {
       const q = url.searchParams
       if (!q.get('id_token_hint')) return json({ message: 'Pocket ID would ask for confirmation here' })

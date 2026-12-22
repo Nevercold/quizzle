@@ -10,13 +10,13 @@ export class OidcLoginError extends Error {
 }
 
 /**
- * Finds or creates the account for an OpenID identity. Name, email and admin role always follow the provider.
+ * Finds or creates the account for an OpenID identity. Name, email, picture and admin role always follow the provider.
  * Accounts from the time of the password login are taken over once via their email address.
  */
 export async function upsertOidcUser(identity: OidcIdentity): Promise<User> {
   const db = useDb()
   const t = tables.users
-  const { subject, email, emailVerified, name, isAdmin } = identity
+  const { subject, email, emailVerified, name, picture, isAdmin } = identity
 
   let existing = await db.select().from(t).where(eq(t.oidcSubject, subject)).get()
   if (!existing) {
@@ -26,8 +26,8 @@ export async function upsertOidcUser(identity: OidcIdentity): Promise<User> {
   }
 
   if (!existing) {
-    return await db.insert(t).values({ oidcSubject: subject, email, name, isAdmin }).returning().get()
+    return await db.insert(t).values({ oidcSubject: subject, email, name, picture, isAdmin }).returning().get()
   }
   if (!existing.active) throw new OidcLoginError('inactive')
-  return (await db.update(t).set({ oidcSubject: subject, email, name, isAdmin }).where(eq(t.id, existing.id)).returning().get())!
+  return (await db.update(t).set({ oidcSubject: subject, email, name, picture, isAdmin }).where(eq(t.id, existing.id)).returning().get())!
 }

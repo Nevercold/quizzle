@@ -6,7 +6,7 @@ const claims = { sub: 'abc', email: ' Max@Schule.DE ', email_verified: true, nam
 describe('parseOidcClaims', () => {
   it('maps the claims and normalizes the email', () => {
     expect(parseOidcClaims(claims)).toEqual({
-      subject: 'abc', email: 'max@schule.de', emailVerified: true, name: 'Max Muster', isAdmin: false,
+      subject: 'abc', email: 'max@schule.de', emailVerified: true, name: 'Max Muster', picture: null, isAdmin: false,
     })
   })
 
@@ -25,6 +25,14 @@ describe('parseOidcClaims', () => {
   it('falls back to username and email for the name', () => {
     expect(parseOidcClaims({ ...claims, name: '', preferred_username: 'max' })?.name).toBe('max')
     expect(parseOidcClaims({ ...claims, name: undefined })?.name).toBe('max@schule.de')
+  })
+
+  it('takes the picture URL, but ignores unusable ones', () => {
+    const picture = 'https://id.example/api/users/abc/profile-picture.png'
+    expect(parseOidcClaims({ ...claims, picture })?.picture).toBe(picture)
+    for (const bad of ['javascript:alert(1)', 'data:image/png;base64,AAAA', '', 42, null, `https://id.example/${'x'.repeat(300)}`]) {
+      expect(parseOidcClaims({ ...claims, picture: bad })).toMatchObject({ subject: 'abc', picture: null })
+    }
   })
 
   it('rejects missing sub or email', () => {
