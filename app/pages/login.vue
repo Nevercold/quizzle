@@ -1,34 +1,30 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from '@nuxt/ui'
-
 useHead({ title: 'Anmelden · Quizzle' })
 
 const route = useRoute()
-const { fetch: refreshSession, loggedIn } = useUserSession()
-const toast = useToast()
+const { loggedIn } = useUserSession()
 
 if (loggedIn.value) await navigateTo('/quizzes')
 
-const state = reactive({ email: '', password: '' })
-const loading = ref(false)
-
-async function onSubmit(event: FormSubmitEvent<LoginInput>) {
-  loading.value = true
-  try {
-    await $fetch('/api/auth/login', { method: 'POST', body: event.data })
-    await refreshSession()
-    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') && !route.query.redirect.startsWith('//')
-      ? route.query.redirect
-      : '/quizzes'
-    await navigateTo(redirect)
-  }
-  catch (err) {
-    toast.add({ title: errorMessage(err, 'Anmeldung fehlgeschlagen'), color: 'error' })
-  }
-  finally {
-    loading.value = false
-  }
+const ERRORS: Record<OidcLoginErrorCode, string> = {
+  claims: 'In deinem Konto fehlt eine gültige E-Mail-Adresse. Frag deinen Admin.',
+  denied: 'Die Anmeldung wurde abgebrochen oder dein Konto hat keinen Zugriff auf Quizzle.',
+  failed: 'Die Anmeldung hat nicht geklappt. Bitte versuch es noch einmal.',
+  inactive: 'Dein Quizzle-Konto ist deaktiviert. Frag deinen Admin.',
+  rate: 'Zu viele Versuche. Bitte kurz warten.',
+  unverified: 'Zu deiner E-Mail-Adresse gibt es schon ein Quizzle-Konto. Die Adresse muss erst bestätigt werden, frag deinen Admin.',
 }
+const error = computed(() => {
+  const code = route.query.error
+  if (typeof code !== 'string') return null
+  return ERRORS[code as OidcLoginErrorCode] ?? ERRORS.failed
+})
+
+// The server validates the redirect target
+const loginUrl = computed(() => {
+  const redirect = route.query.redirect
+  return typeof redirect === 'string' ? `/auth/oidc?redirect=${encodeURIComponent(redirect)}` : '/auth/oidc'
+})
 </script>
 
 <template>
@@ -44,46 +40,28 @@ async function onSubmit(event: FormSubmitEvent<LoginInput>) {
         </h1>
       </template>
 
-      <UForm
-        :schema="loginSchema"
-        :state="state"
-        class="flex flex-col gap-4"
-        @submit="onSubmit"
-      >
-        <UFormField
-          label="E-Mail"
-          name="email"
-        >
-          <UInput
-            v-model="state.email"
-            type="email"
-            autocomplete="username"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          label="Passwort"
-          name="password"
-        >
-          <UInput
-            v-model="state.password"
-            type="password"
-            autocomplete="current-password"
-            class="w-full"
-          />
-        </UFormField>
+      <div class="flex flex-col gap-4">
+        <UAlert
+          v-if="error"
+          icon="i-lucide-triangle-alert"
+          color="error"
+          variant="subtle"
+          :description="error"
+        />
         <UButton
-          type="submit"
+          :to="loginUrl"
+          external
+          icon="i-lucide-log-in"
+          size="lg"
           block
-          :loading="loading"
         >
           Anmelden
         </UButton>
-      </UForm>
+      </div>
     </UCard>
 
     <p class="text-xs text-muted text-center">
-      Noch keinen Zugang? Frag deinen Admin nach einem Einladungslink.
+      Noch keinen Zugang? Frag deinen Admin.
     </p>
   </div>
 </template>

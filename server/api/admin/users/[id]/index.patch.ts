@@ -5,9 +5,9 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const changes = await readValidatedBody(event, updateUserSchema.parse)
 
-  // Schutz vor Selbst-Aussperrung
-  if (id === me.id && (changes.active === false || changes.isAdmin === false)) {
-    throw createError({ statusCode: 400, message: 'Du kannst dich nicht selbst deaktivieren oder dir die Admin-Rechte entziehen' })
+  // Don't let admins lock themselves out
+  if (id === me.id && !changes.active) {
+    throw createError({ statusCode: 400, message: 'Du kannst dich nicht selbst deaktivieren' })
   }
 
   const user = await useDb().update(tables.users).set(changes).where(eq(tables.users.id, id)).returning().get()

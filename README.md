@@ -18,7 +18,7 @@
 
 | | Status |
 |---|---|
-| 👩‍🏫 Teacher accounts with admin role and invite links (no open registration) | ✅ |
+| 👩‍🏫 Teacher login via OpenID Connect (e.g. Pocket ID), admin role via group | ✅ |
 | 🐳 Docker image + Caddy (automatic HTTPS) | ✅ |
 | 📝 Quiz editor: single/multiple choice, true/false, ordering, estimates, code blocks, images | ✅ |
 | 📦 JSON import/export, duplicating quizzes of colleagues | ✅ |
@@ -65,13 +65,17 @@ Fill in `.env`:
 
 ```ini
 NUXT_APP_SECRET=<openssl rand -base64 32>
-NUXT_ADMIN_EMAIL=you@example.org
-NUXT_ADMIN_PASSWORD=<strong initial password>
+NUXT_OAUTH_OIDC_OPENID_CONFIG=https://id.example.org/.well-known/openid-configuration
+NUXT_OAUTH_OIDC_CLIENT_ID=<client id>
+NUXT_OAUTH_OIDC_CLIENT_SECRET=<client secret>
 DOMAIN=quiz.example.org   # only used by variant A
 ```
 
-> Remove `NUXT_ADMIN_PASSWORD` from `.env` after the first start. The admin is only created if the email doesn't
-> exist yet.
+Teachers sign in via OpenID Connect only; there are no passwords in Quizzle. In [Pocket ID](https://pocket-id.org)
+create an OIDC client with the callback URL `https://<DOMAIN>/auth/oidc`:
+
+- **Everybody who can sign in to this client becomes a teacher.** Restrict the client to the right user groups.
+- Members of the group **`admin`** (claim `groups`) are Quizzle admins. The role is updated at every login.
 
 ### A: with Caddy (automatic HTTPS)
 
@@ -81,8 +85,8 @@ curl -O https://raw.githubusercontent.com/Nevercold/learn/main/docker-compose.ym
 docker compose up -d
 ```
 
-Ports 80 and 443 must be reachable. Then sign in at `https://<DOMAIN>/login` and invite more teachers under
-**Benutzer** (users).
+Ports 80 and 443 must be reachable. Then sign in at `https://<DOMAIN>/login`. Accounts are created at the
+first login; admins see them under **Benutzer** (users).
 
 ### B: standalone behind your own reverse proxy
 
@@ -168,8 +172,11 @@ Requirements: Node.js ≥ 24, pnpm 12
 ```bash
 git clone git@github.com:Nevercold/learn.git && cd learn
 pnpm install
-cp .env.example .env   # set NUXT_APP_SECRET + admin credentials
+cp .env.example .env   # set NUXT_APP_SECRET + OpenID client
 pnpm dev               # http://localhost:3000
+
+# No OpenID provider at hand? Mock one (signs in everybody, development only, see script header):
+node scripts/mock-oidc.mjs
 ```
 
 | Command | |

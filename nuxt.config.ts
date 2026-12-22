@@ -36,12 +36,9 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
 
   runtimeConfig: {
-    // Override via NUXT_DATABASE_URL, NUXT_ADMIN_EMAIL, ...
+    // Override via NUXT_DATABASE_URL, NUXT_UPLOAD_DIR; the login is configured via NUXT_OAUTH_OIDC_*
     databaseUrl: 'file:./data/quiz.db',
     uploadDir: './data/uploads',
-    adminEmail: '',
-    adminPassword: '',
-    adminName: 'Admin',
     session: {
       maxAge: 60 * 60 * 24 * 14,
       cookie: { sameSite: 'lax' },

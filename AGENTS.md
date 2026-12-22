@@ -22,7 +22,8 @@ migrations match the schema, plus a production build.
 
 - **Nuxt 4** (`app/` = client, `server/` = Nitro, `shared/` = both), **Nuxt UI v4** (Tailwind v4)
 - **SQLite via libSQL + Drizzle ORM** (`casing: 'snake_case'`); migrations run automatically on server start
-- **nuxt-auth-utils** for teacher sessions (sealed cookie, `NUXT_APP_SECRET`)
+- **nuxt-auth-utils** for teacher sessions (sealed cookie, `NUXT_APP_SECRET`) and the login via **OpenID Connect**
+  (Pocket ID, `NUXT_OAUTH_OIDC_*`); there is no password login
 - **Zod 4** for all validation; schemas in `shared/utils/` (auto-imported on client and server)
 - **MCP server** at `/mcp` (`@modelcontextprotocol/sdk`, stateless Streamable HTTP), auth via **OAuth 2.1**
   (own authorization server, see PLAN.md) or personal API tokens
@@ -32,7 +33,7 @@ migrations match the schema, plus a production build.
 
 ```
 app/
-  pages/            index (student join), play/[pin] (phone), host/[id] (projector), login, invite/[token],
+  pages/            index (student join), play/[pin] (phone), host/[id] (projector), login,
                     quizzes/ (list + [id] editor), admin/users, settings
   composables/      useGameSocket (reconnecting WebSocket), useCountdown, useStartGame, useCodeHighlight (lazy Shiki),
                     useSounds (Web Audio, projector only)
@@ -49,18 +50,20 @@ server/
   routes/images/    public image files (content-hashed, immutable cache)
   routes/mcp.ts     MCP endpoint (token auth, rate limits)
   routes/oauth/     OAuth token + client registration; routes/.well-known/ metadata documents
+  oidc/core.ts      pure rules for the teacher login (claims → identity, admin group), unit-tested
   oauth/core.ts     pure OAuth rules (PKCE, redirect URIs, CIMD, scope, resource), unit-tested
   routes/_ws.ts     live game WebSocket
   game/             engine.ts (pure game state machine, unit-tested), registry.ts (games, sockets, timers, DB)
   mcp/              MCP server: tools/resource/prompt (server.ts), quiz://schema content (schema-guide.ts)
-  utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, invites,
+  utils/            db (useDb, tables), auth (requireTeacher/requireAdmin), rate-limit, oidc-users,
                     quizzes (load/save, ownership), quiz-mapper (pure row ↔ schema), images (sharp),
                     api-tokens, safe-fetch (SSRF-safe downloads), crypto (token hashing), oauth (codes, tokens)
   middleware/       00.db.ts waits for migrations
   plugins/          db (migrations), zod-locale, session-check (re-validates the session against the DB)
-shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (auth/users),
+shared/utils/       quiz.ts = quiz/question schema (editor, API, import/export, MCP), schemas.ts (users/tokens),
                     scoring.ts (answers + points, pure), game.ts (WebSocket protocol, views), images.ts, zod-locale.ts
 scripts/            generate-icons.mjs, simulate-game.mjs (bots play a full game: smoke/load test),
+                    mock-oidc.mjs (fake OpenID provider for development),
                     backup.mjs (online SQLite backup, shipped in the Docker image)
 docs/               deployment.md (sizing, proxy, updates, backup/restore, troubleshooting)
 public/             favicon.svg (source) + generated PNG icons (node scripts/generate-icons.mjs)
@@ -80,7 +83,7 @@ test/               Vitest unit tests (pure logic, no Nuxt context)
   On the client: `errorMessage(err)` from `app/utils/errors.ts`.
 - **Rate limits** for everything public or brute-forceable: `rateLimit(event, scope, limit, ms)`. Remember that a
   whole school shares one IP: limit failures (e.g. wrong PINs: `countPinMiss`), not normal use.
-- **DB access:** `useDb()` + `tables.<name>` with the Drizzle query builder. Never send password/token hashes to the
+- **DB access:** `useDb()` + `tables.<name>` with the Drizzle query builder. Never send token hashes to the
   client (`toPublicUser`).
 - **Performance (school Wi-Fi!):** student pages (`/`, later `/play`) use the lean `default` layout, no heavy
   components (no Shiki, tables, charts). No external CDNs, fonts or icon APIs. Icons only from
@@ -102,7 +105,7 @@ Details: skill `.claude/skills/db-migration`.
 
 - Never commit secrets (`.env` is ignored; template in `.env.example`).
 - Students have no accounts. Don't store personal data beyond nicknames.
-- Store tokens (invites, later API tokens) only as SHA-256 hashes.
+- Store tokens (API, OAuth) only as SHA-256 hashes.
 - Never render user input as HTML (`v-html` only with sanitized content).
 
 ## Gotchas
@@ -132,6 +135,8 @@ Details: skill `.claude/skills/db-migration`.
 - New Nitro plugins (`server/plugins/*`) need a dev-server restart.
 - MCP: every write tool must go through `changeOwnQuiz`/`createQuiz(…, 'mcp')` so the quiz becomes a draft.
   Details: skill `.claude/skills/mcp-tool`.
+- Two directions, don't mix them up: `oidc` = teachers log in to Quizzle, `oauth` = MCP clients log in at Quizzle.
+- Name, email and `isAdmin` are overwritten from the OpenID claims at every login; don't add UI to edit them.
 - OAuth: never redirect to an unverified `redirect_uri` (unknown client / unregistered URI → error page).
   OAuth access tokens are `api_token` rows, so `/mcp` has a single auth path (`requireApiTokenUser`).
   The consent page must stay non-frameable (`routeRules` in nuxt.config.ts).

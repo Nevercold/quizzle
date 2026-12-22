@@ -1,25 +1,33 @@
 // Plays a full live game against a running Quizzle server with simulated players (WebSocket bots).
 // Useful as smoke test and load test.
 //
-//   BASE=http://localhost:3000 EMAIL=admin@example.org PASSWORD=… PLAYERS=30 node scripts/simulate-game.mjs
+//   BASE=http://localhost:3000 PLAYERS=30 node scripts/simulate-game.mjs
+//
+// Needs a teacher session: either the server uses scripts/mock-oidc.mjs as OpenID provider (login is automatic),
+// or pass the session cookie of a logged-in browser: COOKIE='nuxt-auth-session=…'
 //
 // Creates a quiz "Simulation" (all question types), starts a game, lets the bots join and answer
 // (random answers, random delay), steps through all phases as host and prints the result.
 
 const BASE = process.env.BASE ?? 'http://localhost:3000'
 const PLAYERS = Number(process.env.PLAYERS ?? 10)
-const { EMAIL, PASSWORD } = process.env
-if (!EMAIL || !PASSWORD) throw new Error('EMAIL and PASSWORD (teacher account) are required')
 
 const wsUrl = BASE.replace(/^http/, 'ws') + '/_ws'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 // --- REST as teacher ---
-const login = await fetch(`${BASE}/api/auth/login`, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
-})
-if (!login.ok) throw new Error(`login failed: ${login.status}`)
-const cookie = login.headers.get('set-cookie').split(';')[0]
+async function mockLogin() {
+  const start = await fetch(`${BASE}/auth/oidc`, { redirect: 'manual' })
+  const jar = start.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+  const provider = await fetch(new URL(start.headers.get('location'), BASE), { redirect: 'manual' })
+  const callback = provider.headers.get('location')
+  if (!callback?.startsWith(`${BASE}/auth/oidc?`)) throw new Error('automatic login needs scripts/mock-oidc.mjs, otherwise set COOKIE')
+  const done = await fetch(callback, { redirect: 'manual', headers: { cookie: jar } })
+  const session = done.headers.getSetCookie().find(c => c.startsWith('nuxt-auth-session='))
+  if (!session) throw new Error(`login failed: ${done.headers.get('location')}`)
+  return session.split(';')[0]
+}
+const cookie = process.env.COOKIE ?? await mockLogin()
 const api = async (path, init = {}) => {
   const res = await fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', cookie, ...init.headers } })
   const body = await res.json()

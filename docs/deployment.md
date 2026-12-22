@@ -39,12 +39,32 @@ Notes:
 | Variable | Required | Description |
 |---|---|---|
 | `NUXT_APP_SECRET` | yes | ≥ 32 characters, signs the session cookie: `openssl rand -base64 32`. Changing it logs everybody out. |
-| `NUXT_ADMIN_EMAIL` | first start | Admin account created on startup if the email doesn't exist yet |
-| `NUXT_ADMIN_PASSWORD` | first start | Initial admin password. **Remove it from `.env` afterwards.** |
+| `NUXT_OAUTH_OIDC_OPENID_CONFIG` | yes | Discovery URL of the OpenID provider: `https://<pocket-id>/.well-known/openid-configuration` |
+| `NUXT_OAUTH_OIDC_CLIENT_ID` | yes | Client ID |
+| `NUXT_OAUTH_OIDC_CLIENT_SECRET` | yes | Client secret |
+| `NUXT_OAUTH_OIDC_REDIRECT_URL` | no | Callback URL, only needed if it isn't detected correctly behind the proxy |
 | `DOMAIN` | variant A | Domain for Caddy's certificate |
 | `BIND` | variant B | Address the app port is bound to (default `127.0.0.1:3000`) |
 
 Database and uploads live in the volume mounted at `/data` (`/data/quiz.db`, `/data/uploads`).
+
+### Teacher login (OpenID Connect)
+
+Made for [Pocket ID](https://pocket-id.org); other providers should work if they offer the scopes
+`openid profile email groups` and a userinfo endpoint.
+
+- Callback URL of the client: `https://<DOMAIN>/auth/oidc`
+- Restrict the client to the user groups that should have access. Accounts are created at the first login.
+- Members of the group `admin` (claim `groups`) are admins. Name, email and role are updated **at every login**,
+  not in between: a session lasts up to 14 days.
+- **When a teacher leaves:** removing them from the provider only blocks new logins. Also deactivate the account
+  under **Benutzer**, which ends sessions, API tokens and MCP connections immediately.
+- Logging out of Quizzle doesn't end the session at the provider.
+
+**Upgrading from the password login:** back up the database first, the migration drops passwords and invites. All
+teachers have to sign in again. An existing account is taken over at the first OpenID login if the email address is
+the same **and verified** at the provider (`email_verified`); otherwise the login is refused. Quizzes and API tokens
+are kept. `NUXT_ADMIN_*` is no longer used.
 
 ## Updates
 
@@ -90,7 +110,7 @@ Old snapshots in `/data/backups` are not deleted automatically.
 ## Security checklist
 
 - [ ] Strong `NUXT_APP_SECRET`, `.env` not world-readable
-- [ ] `NUXT_ADMIN_PASSWORD` removed from `.env` after the first start
+- [ ] OpenID client restricted to the user groups of the teachers
 - [ ] HTTPS only; the app port is not reachable from the internet directly (variant B binds to localhost)
 - [ ] Regular backups, stored outside the server
 - [ ] Deactivate accounts of teachers who leave (**Benutzer**); this also ends their sessions and API tokens
@@ -100,6 +120,9 @@ Old snapshots in `/data/backups` are not deleted automatically.
 | Problem | Cause / fix |
 |---|---|
 | Login succeeds but you are logged out immediately | No HTTPS (cookie is `Secure`) or `X-Forwarded-Proto` missing |
+| "Die Anmeldung hat nicht geklappt" | See the log line `[oidc] login failed: …`. Usually wrong client secret or discovery URL, or the provider isn't reachable from the container |
+| Provider reports an invalid callback URL | `https://<DOMAIN>/auth/oidc` not registered, or `Host` / `X-Forwarded-Proto` missing (alternatively set `NUXT_OAUTH_OIDC_REDIRECT_URL`) |
+| Admin rights missing | User isn't in the group `admin`, or hasn't signed in again since |
 | Projector or phones stay on "Verbinde …" | Proxy doesn't forward WebSockets on `/_ws` |
 | Image upload fails with 413 | Proxy body size limit below 16 MB |
 | Students get "Zu viele falsche PINs" | More than 200 wrong PINs from one IP within 10 minutes (whole school behind one IP); wait up to 10 minutes. Joining via QR code avoids typos. |

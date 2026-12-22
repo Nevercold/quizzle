@@ -36,6 +36,20 @@
       "when": 1794149801911,
       "tag": "0004_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797977652633,
+      "tag": "0005_oidc_subject",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797977657251,
+      "tag": "0006_drop_password_login",
+      "breakpoints": true
     }
   ]
 }

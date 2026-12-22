@@ -2,9 +2,9 @@ import type { H3Event } from 'h3'
 import { eq } from 'drizzle-orm'
 import type { User } from '../db/schema'
 
-export type PublicUser = Omit<User, 'passwordHash'>
+export type PublicUser = Omit<User, 'oidcSubject'>
 
-export function toPublicUser({ passwordHash: _, ...user }: User): PublicUser {
+export function toPublicUser({ oidcSubject: _, ...user }: User): PublicUser {
   return user
 }
 
@@ -20,7 +20,8 @@ export async function requireTeacher(event: H3Event): Promise<PublicUser> {
   const session = await requireUserSession(event)
   const user = await useDb().select().from(tables.users).where(eq(tables.users.id, session.user.id)).get()
 
-  if (!user?.active || !user.passwordHash) {
+  // No oidcSubject: session from the time of the password login
+  if (!user?.active || !user.oidcSubject) {
     await clearUserSession(event)
     throw createError({ statusCode: 401, message: 'Nicht angemeldet' })
   }

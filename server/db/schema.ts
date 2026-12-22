@@ -12,20 +12,12 @@ const createdAt = () => integer({ mode: 'timestamp' }).notNull().$defaultFn(() =
 export const users = sqliteTable('user', {
   id: id(),
   name: text().notNull(),
-  email: text().notNull().unique(),
-  // null until the invite link has been redeemed
-  passwordHash: text(),
+  // Not unique: the identity is `oidcSubject`, the email is only used to link old accounts once
+  email: text().notNull(),
+  // `sub` of the OpenID provider; null for old accounts that haven't signed in via OpenID yet
+  oidcSubject: text().unique(),
   isAdmin: integer({ mode: 'boolean' }).notNull().default(false),
   active: integer({ mode: 'boolean' }).notNull().default(true),
-  createdAt: createdAt(),
-})
-
-export const invites = sqliteTable('invite', {
-  // SHA-256 of the token; the plain token only exists in the link
-  tokenHash: text().primaryKey(),
-  userId: text().notNull().references(() => users.id, { onDelete: 'cascade' }),
-  expiresAt: integer({ mode: 'timestamp' }).notNull(),
-  usedAt: integer({ mode: 'timestamp' }),
   createdAt: createdAt(),
 })
 

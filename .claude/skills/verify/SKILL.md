@@ -11,11 +11,14 @@ description: Fully verify Quizzle with lint, typecheck, tests, production build 
 pnpm lint && pnpm typecheck && pnpm test
 ```
 
-## 2. Start a dev server with a test admin (in the background)
+## 2. Start a mock OpenID provider and a dev server (both in the background)
 
 ```bash
+node scripts/mock-oidc.mjs   # signs in admin@test.de with group admin; other users: see script header
+
 NUXT_APP_SECRET=dev-secret-at-least-32-characters-long-xx \
-NUXT_ADMIN_EMAIL=admin@test.de NUXT_ADMIN_PASSWORD=admin-password-123 \
+NUXT_OAUTH_OIDC_OPENID_CONFIG=http://localhost:3999/.well-known/openid-configuration \
+NUXT_OAUTH_OIDC_CLIENT_ID=test NUXT_OAUTH_OIDC_CLIENT_SECRET=test \
 NUXT_DATABASE_URL=file:./data/verify.db \
 pnpm dev --port 3123
 ```
@@ -27,8 +30,7 @@ A separate DB file (`data/verify.db`) keeps local data untouched. Delete it afte
 ```bash
 B=http://localhost:3123
 curl -s --retry 30 --retry-connrefused --retry-delay 2 $B/api/health
-curl -s -c data/a.jar -H 'content-type: application/json' \
-  -d '{"email":"admin@test.de","password":"admin-password-123"}' $B/api/auth/login
+curl -sL -o /dev/null -c data/a.jar -b data/a.jar $B/auth/oidc   # login: follows the redirects of the mock
 curl -s -b data/a.jar $B/api/admin/users
 ```
 
@@ -41,7 +43,7 @@ Run this when changing the build, dependencies or anything native (libsql, sharp
 
 ```bash
 pnpm build
-PORT=3125 NUXT_APP_SECRET=... NUXT_ADMIN_EMAIL=... NUXT_ADMIN_PASSWORD=... \
+PORT=3125 NUXT_APP_SECRET=... NUXT_OAUTH_OIDC_OPENID_CONFIG=... NUXT_OAUTH_OIDC_CLIENT_ID=... NUXT_OAUTH_OIDC_CLIENT_SECRET=... \
 NUXT_DATABASE_URL=file:./data/prod-test.db node .output/server/index.mjs
 curl -s localhost:3125/api/health
 ```

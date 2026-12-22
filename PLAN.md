@@ -18,7 +18,7 @@ Interactive live quiz for the classroom. Teachers create quizzes and present the
 | Realtime | WebSockets via Nitro (crossws) |
 | Database | SQLite (libSQL) + Drizzle ORM |
 | Live game state | in memory (single instance) |
-| Auth | `nuxt-auth-utils` (sealed session cookie, scrypt hashes) |
+| Auth | OpenID Connect (Pocket ID) via `nuxt-auth-utils` (sealed session cookie) |
 | Images | `sharp` → WebP (1600px projector, 800px phone) |
 | Code highlighting | Shiki (editor/projector only) |
 | MCP | Streamable HTTP at `/mcp`, bearer tokens |
@@ -26,8 +26,8 @@ Interactive live quiz for the classroom. Teachers create quizzes and present the
 
 ## Roles
 
-- **Admin** (`isAdmin`): creates teacher accounts (invite link, valid for 7 days), deactivates, resets.
-  First admin is seeded from env (`NUXT_ADMIN_EMAIL`, `NUXT_ADMIN_PASSWORD`). No self-registration.
+- **Admin** (`isAdmin`): member of the group `admin` at the OpenID provider. Can deactivate accounts.
+  Accounts are created at the first login; the provider decides who may sign in.
 - **Teacher**: all features. Sees their own quizzes by default, can optionally show all.
   Can edit only their own quizzes, others can be duplicated.
 - **Student**: no account, PIN + nickname, reconnect token in `localStorage`.
@@ -39,7 +39,7 @@ Interactive live quiz for the classroom. Teachers create quizzes and present the
 - `/host/:id` – projector view (keyboard controls)
 - `/quizzes` – quiz list & editor
 - `/admin/users` – user management
-- `/settings` – password, API tokens
+- `/settings` – profile, API tokens
 
 ## Game flow
 
@@ -105,8 +105,7 @@ Optional per question: image, code block (SQL/JS/HTML/…).
 ## Data model
 
 ```
-user           (id, name, email, passwordHash?, isAdmin, active, createdAt)
-invite         (tokenHash, userId, expiresAt, usedAt)
+user           (id, name, email, oidcSubject?, isAdmin, active, createdAt)
 api_token      (id, userId, name, prefix, tokenHash, lastUsedAt, expiresAt, revokedAt)
 quiz           (id, authorId, title, description, tags, settings, status, createdVia, updatedAt)
 question       (id, quizId, order, type, text, code?, codeLang?, imageId?, timeLimitSec, points, config, createdVia)
@@ -175,7 +174,7 @@ game_result    (sessionId, summary)
 - Players can join late (until the podium). Max. 60 players, unique nicknames (case-insensitive).
 - Stored per game: anonymous per-question statistics only (no nicknames). Games live in memory; a server restart
   ends running games. Finished games are removed after 30 min, abandoned ones after 3 h.
-- Login rate limit is per IP + email (teachers share the school's IP); PIN checks / joins have generous per-IP limits.
+- Login rate limit is per IP and generous (teachers share the school's IP); PIN checks / joins have generous per-IP limits.
 - Streak bonus moved to phase 6 (bonus amount still to be decided).
 - `scripts/simulate-game.mjs` plays a full game with bots (smoke/load test).
 - Projector layout overflows on small windows (long code + many items) → phase 5.
@@ -223,9 +222,19 @@ game_result    (sessionId, summary)
 - Deployment docs in `docs/deployment.md`; `scripts/backup.mjs` (in the image) makes consistent online backups
   via `node:sqlite`.
 
+## Teacher login via OpenID Connect (after phase 7)
+
+- Replaces email/password login, invite links and the admin seed completely. One route `/auth/oidc` for start and
+  callback (state, PKCE, nonce from `nuxt-auth-utils`), pure claim rules in `server/oidc/core.ts`.
+- Identity is the `sub` claim (`user.oidcSubject`). Name, email and admin role (group `admin` in the claim `groups`)
+  are overwritten at every login, so they can't be edited in Quizzle.
+- Accounts from the password era are linked once by email, only if `email_verified` is true. Sessions of accounts
+  that aren't linked yet are invalid; their API tokens keep working.
+- Not implemented: logout at the provider, role sync between logins.
+
 ## Phases
 
-1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, admin seed, user management with invite links, CI
+1. ✅ **Foundation** – Nuxt 4, Nuxt UI, Drizzle/SQLite, Docker + Caddy, login, user management, CI
 2. ✅ **Quiz editor** – all question types, code, images, JSON import/export, Zod schema
 3. ✅ **MCP server** – API tokens, tools, draft status
 4. ✅ **Live core** – WebSocket, lobby, PIN/QR, game flow, scoring, reconnect (+ MCP tool `get_session_results`)
