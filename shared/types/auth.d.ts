@@ -5,6 +5,11 @@ declare module '#auth-utils' {
     email: string
     isAdmin: boolean
   }
+
+  interface SecureSessionData {
+    /** Sent back to the OpenID provider on logout */
+    idToken?: string
+  }
 }
 
 export {}

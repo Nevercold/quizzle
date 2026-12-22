@@ -39,6 +39,24 @@ export function parseOidcClaims(raw: unknown): OidcIdentity | null {
   }
 }
 
+// The ID token is kept in the encrypted session cookie for the logout. Browsers reject cookies over 4 KB, so an
+// unusually long token (many groups) is dropped; the provider then asks for confirmation when logging out.
+const MAX_ID_TOKEN_LENGTH = 2000
+
+export function storableIdToken(token: string | undefined): string | undefined {
+  return token && token.length <= MAX_ID_TOKEN_LENGTH ? token : undefined
+}
+
+/** RP-initiated logout URL, or null if the provider doesn't support it. */
+export function buildLogoutUrl(endpoint: string | undefined, opts: { clientId: string, idToken?: string, returnTo: string }): string | null {
+  if (!endpoint) return null
+  const url = new URL(endpoint)
+  if (opts.idToken) url.searchParams.set('id_token_hint', opts.idToken)
+  url.searchParams.set('client_id', opts.clientId)
+  url.searchParams.set('post_logout_redirect_uri', opts.returnTo)
+  return url.href
+}
+
 /** Only paths on this server are allowed as target after the login (no open redirect). */
 export function safeRedirectPath(value: unknown, fallback = '/quizzes'): string {
   if (typeof value !== 'string' || !value.startsWith('/')) return fallback

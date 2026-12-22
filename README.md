@@ -72,7 +72,8 @@ DOMAIN=quiz.example.org   # only used by variant A
 ```
 
 Teachers sign in via OpenID Connect only; there are no passwords in Quizzle. In [Pocket ID](https://pocket-id.org)
-create an OIDC client with the callback URL `https://<DOMAIN>/auth/oidc`:
+create an OIDC client with the callback URL `https://<DOMAIN>/auth/oidc` and the logout callback URL
+`https://<DOMAIN>/login`:
 
 - **Everybody who can sign in to this client becomes a teacher.** Restrict the client to the right user groups.
 - Members of the group **`admin`** (claim `groups`) are Quizzle admins. The role is updated at every login.

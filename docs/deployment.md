@@ -59,7 +59,8 @@ Made for [Pocket ID](https://pocket-id.org); other providers should work if they
   not in between: a session lasts up to 14 days.
 - **When a teacher leaves:** removing them from the provider only blocks new logins. Also deactivate the account
   under **Benutzer**, which ends sessions, API tokens and MCP connections immediately.
-- Logging out of Quizzle doesn't end the session at the provider.
+- Logout callback URL of the client: `https://<DOMAIN>/login`. Logging out of Quizzle also ends the session at the
+  provider, which then returns to this URL. If it isn't registered, the browser stays at the provider.
 
 **Upgrading from the password login:** back up the database first, the migration drops passwords and invites. All
 teachers have to sign in again. An existing account is taken over at the first OpenID login if the email address is

@@ -39,7 +39,14 @@ createServer(async (req, res) => {
         authorization_endpoint: `${issuer}/authorize`,
         token_endpoint: `${issuer}/token`,
         userinfo_endpoint: `${issuer}/userinfo`,
+        end_session_endpoint: `${issuer}/end-session`,
       })
+    case '/end-session': {
+      const q = url.searchParams
+      if (!q.get('id_token_hint')) return json({ message: 'Pocket ID would ask for confirmation here' })
+      res.writeHead(302, { location: q.get('post_logout_redirect_uri') })
+      return res.end()
+    }
     case '/authorize': {
       const q = url.searchParams
       const code = randomUUID()
@@ -61,7 +68,7 @@ createServer(async (req, res) => {
       const accessToken = randomUUID()
       scopes.set(accessToken, grant.scope.split(' '))
       const now = Math.floor(Date.now() / 1000)
-      const idToken = `${b64({ alg: 'none' })}.${b64({ iss: issuer, aud: grant.clientId, sub: profile.sub, nonce: grant.nonce, iat: now, exp: now + 300 })}.`
+      const idToken = `${b64({ alg: 'none' })}.${b64({ iss: issuer, aud: grant.clientId, ...profile, groups, nonce: grant.nonce, iat: now, exp: now + 300 })}.`
       return json({ access_token: accessToken, token_type: 'Bearer', id_token: idToken, expires_in: 300 })
     }
     case '/userinfo': {

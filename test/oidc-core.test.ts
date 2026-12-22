@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseOidcClaims, safeRedirectPath } from '../server/oidc/core'
+import { buildLogoutUrl, parseOidcClaims, safeRedirectPath, storableIdToken } from '../server/oidc/core'
 
 const claims = { sub: 'abc', email: ' Max@Schule.DE ', email_verified: true, name: 'Max Muster', groups: ['lehrer'] }
 
@@ -31,6 +31,28 @@ describe('parseOidcClaims', () => {
     expect(parseOidcClaims({ ...claims, sub: undefined })).toBeNull()
     expect(parseOidcClaims({ ...claims, email: undefined })).toBeNull()
     expect(parseOidcClaims('nope')).toBeNull()
+  })
+})
+
+describe('logout', () => {
+  const opts = { clientId: 'quizzle', returnTo: 'https://quiz.example/login' }
+
+  it('builds the logout URL with the ID token', () => {
+    const url = new URL(buildLogoutUrl('https://id.example/api/oidc/end-session', { ...opts, idToken: 'a.b.c' })!)
+    expect(url.origin + url.pathname).toBe('https://id.example/api/oidc/end-session')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      id_token_hint: 'a.b.c', client_id: 'quizzle', post_logout_redirect_uri: 'https://quiz.example/login',
+    })
+  })
+
+  it('works without ID token or provider support', () => {
+    expect(buildLogoutUrl('https://id.example/logout', opts)).not.toContain('id_token_hint')
+    expect(buildLogoutUrl(undefined, opts)).toBeNull()
+  })
+
+  it('does not store ID tokens that would blow up the session cookie', () => {
+    expect(storableIdToken('x'.repeat(2000))).toHaveLength(2000)
+    expect(storableIdToken('x'.repeat(2001))).toBeUndefined()
   })
 })
 

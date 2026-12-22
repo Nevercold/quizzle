@@ -1,6 +1,6 @@
 // Explicit import: nuxt-auth-utils types its OAuth handlers against nuxt/server, not against the auto-imported h3
 import { defineEventHandler, deleteCookie, getCookie, getQuery, getRequestIP, sendRedirect, setCookie } from 'nuxt/server'
-import { OIDC_SCOPES, parseOidcClaims, safeRedirectPath } from '../../oidc/core'
+import { OIDC_SCOPES, parseOidcClaims, safeRedirectPath, storableIdToken } from '../../oidc/core'
 
 const REDIRECT_COOKIE = 'quizzle-login-redirect'
 
@@ -8,12 +8,15 @@ const REDIRECT_COOKIE = 'quizzle-login-redirect'
 // nuxt-auth-utils. Configured via NUXT_OAUTH_OIDC_*.
 const oidcHandler = defineOAuthOidcEventHandler({
   config: { scope: [...OIDC_SCOPES] },
-  async onSuccess(event, { user: claims }) {
+  async onSuccess(event, { user: claims, tokens }) {
     const identity = parseOidcClaims(claims)
     if (!identity) throw new OidcLoginError('claims')
     const user = await upsertOidcUser(identity)
 
-    await setUserSession(event, { user: toSessionUser(user), loggedInAt: Date.now() })
+    // `secure` never reaches the client
+    await replaceUserSession(event, {
+      user: toSessionUser(user), loggedInAt: Date.now(), secure: { idToken: storableIdToken(tokens.id_token) },
+    })
     const target = safeRedirectPath(getCookie(event, REDIRECT_COOKIE))
     deleteCookie(event, REDIRECT_COOKIE, { path: '/auth' })
     return sendRedirect(event, target)

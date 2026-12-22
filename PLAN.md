@@ -230,7 +230,9 @@ game_result    (sessionId, summary)
   are overwritten at every login, so they can't be edited in Quizzle.
 - Accounts from the password era are linked once by email, only if `email_verified` is true. Sessions of accounts
   that aren't linked yet are invalid; their API tokens keep working.
-- Not implemented: logout at the provider, role sync between logins.
+- Logout also ends the provider session (RP-initiated logout). The ID token needed for that is kept in the
+  encrypted session cookie (`secure`, never sent to the client). Provider unreachable → local logout only.
+- Not implemented: role sync between logins, back-channel logout.
 
 ## Phases
 
